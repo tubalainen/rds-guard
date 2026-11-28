@@ -6,9 +6,9 @@ import sys
 
 import pytest
 
-import gazetteer as gz
-import geolocate as geo
-import roads
+from aggregator import gazetteer as gz
+from aggregator import geolocate as geo
+from aggregator import roads
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
 import build_roads  # noqa: E402

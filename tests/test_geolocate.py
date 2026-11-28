@@ -6,8 +6,8 @@ import sqlite3
 
 import pytest
 
-import gazetteer as gz
-import geolocate as geo
+from aggregator import gazetteer as gz
+from aggregator import geolocate as geo
 
 # A few real places around Karlstad (OpenStreetMap), plus decoys that sound
 # alike or share a name

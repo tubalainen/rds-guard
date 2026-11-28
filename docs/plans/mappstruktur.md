@@ -1,6 +1,6 @@
 # Plan: Python-filerna ut ur roten
 
-Status 2026-11-28: förslag, väntar på godkännande. Inget är byggt.
+Status 2026-11-28: godkänd och byggd (gren claude-/python-files-root-54d157), alla förslag i frågorna nedan valda. Avvikelser: aggregatorns Dockerfile kopierar `aggregator/*.py`, `aggregator/static/` och `aggregator/geodata/` var för sig i stället för hela `aggregator/` (då behövs ingen `.dockerignore` för Dockerfile, compose och README). Den egna routen `/static/shared/` är borttagen. `tests/test_satellite.py` kör sina underprocesser i `satellite/`. Imagerna kontrolleras av `.github/workflows/image-check.yml` med `.github/image_smoke.py`. Ej släppt. Fråga 5 (egen patchversion eller nästa release) är inte avgjord.
 
 ## Bakgrund
 

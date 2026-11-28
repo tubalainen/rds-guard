@@ -7,7 +7,7 @@ import uuid
 import pytest
 
 from aggregator import config, pipeline, store
-from notify_rules import matches
+from aggregator.notify_rules import matches
 
 
 

@@ -2,7 +2,7 @@
 
 import pytest
 
-import admin_auth
+from aggregator import admin_auth
 from aggregator import api as agg_api
 from aggregator import config as agg_config
 from aggregator import notifier

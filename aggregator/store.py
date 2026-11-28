@@ -11,9 +11,9 @@ import sqlite3
 import threading
 import time
 
-import geolocate
-import trafikverket
-import gazetteer as gz
+from . import geolocate
+from . import trafikverket
+from . import gazetteer as gz
 
 log = logging.getLogger("rds-aggregator")
 

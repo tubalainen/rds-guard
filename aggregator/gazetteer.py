@@ -333,7 +333,7 @@ class Gazetteer:
                  len(places), path, len(local))
         road_reg = None
         if roads_path or bundled:
-            import roads as roads_mod
+            from . import roads as roads_mod
             road_reg = roads_mod.Roads.load(roads_path, centers=centers,
                                             radius_km=radius_km)
         return cls(places, roads=road_reg or None)

@@ -5,8 +5,8 @@ import json
 
 import pytest
 
-import gazetteer as gz
-import geolocate as geo
+from aggregator import gazetteer as gz
+from aggregator import geolocate as geo
 from tools import eval_geolocation as ev
 
 KARLSTAD = (59.38091, 13.50276)
@@ -114,7 +114,7 @@ def test_import_adds_new_transcribed_messages_once():
 
 
 def test_bundled_corpus_is_valid():
-    import geo_service
+    from aggregator import geo_service
     c = ev.load_corpus()
     svc = geo_service.GeoService(geo.create_geolocator("rules"))
     node = svc.locate_node(c["node_location"])

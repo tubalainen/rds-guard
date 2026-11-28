@@ -7,11 +7,11 @@ import uuid
 
 import pytest
 
-import geo_service
-import geolocate
+from aggregator import geo_service
+from aggregator import geolocate
 from aggregator import config, store
 from aggregator.pipeline import Pipeline, alert_payload
-from notify_rules import headline, matches, validate
+from aggregator.notify_rules import headline, matches, validate
 
 T = time.time() - 600
 

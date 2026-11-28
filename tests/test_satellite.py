@@ -109,8 +109,8 @@ def test_health_file(tmp_path):
 def _run(code, **env):
     clean = {k: v for k, v in os.environ.items()
              if not k.startswith(("UPLINK_", "AGGREGATOR_", "MQTT_", "FM_", "RTL_"))}
-    return subprocess.run([sys.executable, "-c", code], cwd=ROOT, env={**clean, **env},
-                          capture_output=True, text=True)
+    return subprocess.run([sys.executable, "-c", code], cwd=os.path.join(ROOT, "satellite"),
+                          env={**clean, **env}, capture_output=True, text=True)
 
 
 def test_without_an_aggregator_it_refuses_to_start():

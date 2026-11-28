@@ -2,7 +2,7 @@
 
 Fetches the numbered roads in Sweden (E-roads, riksvägar and länsvägar, with
 their OpenStreetMap ref) and writes their simplified lines to
-geodata/roads-se.tsv.gz. The file is committed and bundled in the Docker
+aggregator/geodata/roads-se.tsv.gz. The file is committed and bundled in the Docker
 images, so nothing is downloaded while RDS Guard runs.
 
 Run it again now and then to pick up changes:
@@ -192,7 +192,7 @@ def encode(points):
 def main():
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
-        root, "geodata", "roads-se.tsv.gz")
+        root, "aggregator", "geodata", "roads-se.tsv.gz")
     url = os.environ.get("OVERPASS_URL", "https://overpass-api.de/api/interpreter")
     cache = os.path.join(root, ".gazetteer-cache", "roads")
     os.makedirs(cache, exist_ok=True)

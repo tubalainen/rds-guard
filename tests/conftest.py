@@ -9,9 +9,9 @@ import uuid
 import pytest
 
 import event_store
-import geolocate
-import notify_rules
-import trafikverket
+from aggregator import geolocate
+from aggregator import notify_rules
+from aggregator import trafikverket
 
 
 @pytest.fixture

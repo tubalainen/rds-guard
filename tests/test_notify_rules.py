@@ -2,7 +2,7 @@
 
 import pytest
 
-import notify_rules as nr
+from aggregator import notify_rules as nr
 
 ZONE = nr.get_zone("Europe/Stockholm")
 

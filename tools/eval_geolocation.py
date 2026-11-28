@@ -55,8 +55,8 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, "/app")
 sys.path.insert(0, ROOT)
 
-import gazetteer as gz  # noqa: E402
-import geolocate  # noqa: E402
+from aggregator import gazetteer as gz  # noqa: E402
+from aggregator import geolocate  # noqa: E402
 
 DEFAULT_CORPUS = os.path.join(ROOT, "tools", "geo_corpus.json")
 KINDS = ("new", "update", "repeat", "cleared", "area_warning")
@@ -514,7 +514,7 @@ def main():
         print(f"{added} nya meddelanden lades till i {args.corpus} (utan facit).")
         return
 
-    import geo_service
+    from aggregator import geo_service
     svc = geo_service.GeoService(geolocate.create_geolocator("rules"))
     node = svc.locate_node(corpus["node_location"])
     if node is None:

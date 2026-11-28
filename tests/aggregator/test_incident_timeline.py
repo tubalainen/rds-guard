@@ -2,7 +2,7 @@
 
 import pytest
 
-import geolocate as geo
+from aggregator import geolocate as geo
 
 
 def pl(kind, evidence, **kw):

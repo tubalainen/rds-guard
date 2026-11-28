@@ -9,8 +9,8 @@ with the helpers in geolocate.py.
 import logging
 import threading
 
-import gazetteer as gz
-import geolocate
+from . import gazetteer as gz
+from . import geolocate
 
 log = logging.getLogger("rds-guard")
 

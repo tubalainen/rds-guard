@@ -7,14 +7,17 @@ docs/plans/ holds the written plans, each with a status line.
 ## Layout in one paragraph
 
 Two images are built from this repo. The **satellite**
-(`ghcr.io/tubalainen/rds-guard`, root `Dockerfile`) is headless. It handles
-the RTL-SDR or Airspy input (`sdr.py`, `dongles.py`, `receivers.py`,
-`channelizer.py`), RDS decoding with redsea, TA and alarm detection
-(`rds_guard.py`, `pipeline.py`), recording, and the uplink to the aggregator
-(`uplink.py`). The **aggregator** (`ghcr.io/tubalainen/rds-guard-aggregator`,
-`aggregator/`) handles transcription (`transcriber.py`), the map and
-geolocation (`geolocate.py`, `gazetteer.py`, `roads.py`, `geo_service.py`),
-Trafikverket, push, MQTT and the web UI on 8080. Ingest is on 8081.
+(`ghcr.io/tubalainen/rds-guard`, root `Dockerfile`, code in `satellite/`) is
+headless. It handles the RTL-SDR or Airspy input (`sdr.py`, `dongles.py`,
+`receivers.py`, `channelizer.py`), RDS decoding with redsea, TA and alarm
+detection (`rds_guard.py`, `pipeline.py`), recording, and the uplink to the
+aggregator (`uplink.py`). The **aggregator**
+(`ghcr.io/tubalainen/rds-guard-aggregator`, the package `aggregator/`)
+handles transcription (`transcriber.py`), the map and geolocation
+(`geolocate.py`, `gazetteer.py`, `roads.py`, `geo_service.py`, data in
+`aggregator/geodata/`), Trafikverket, push, MQTT and the web UI on 8080.
+Ingest is on 8081. No Python modules in the repo root (`tests/test_layout.py`
+checks it).
 
 ## Principles
 
@@ -52,8 +55,15 @@ Trafikverket, push, MQTT and the web UI on 8080. Ingest is on 8081.
   enough.
 - Keep secrets out of the repo, the docs and commit messages. If one is
   pasted into a chat, remind the person to revoke it.
-- Both Dockerfiles copy files one by one. A new module or tool must be
-  added to the right `COPY` line, or the image will lack it.
+- Satellite modules go in `satellite/`. The image copies them flat into
+  `/app` (`COPY satellite/*.py`), so they import each other with plain
+  `import dongles`, and `python3 -m gain_tuner` works on the host. Aggregator
+  modules go in `aggregator/` and import each other relatively
+  (`from . import geolocate`; tests and tools use
+  `from aggregator import geolocate`). Both are copied by glob, but a new
+  file in `tools/` must still be added to a `COPY` line. The `Image check`
+  workflow builds both images on pull requests and imports every module
+  inside them.
 
 ## Releasing
 

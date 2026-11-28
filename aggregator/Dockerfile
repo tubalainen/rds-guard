@@ -1,5 +1,5 @@
 # RDS Guard aggregator — collects events from RDS Guard satellites.
-# Build from the repository root (it reuses transcriber.py):
+# Build from the repository root (it uses tools/ too):
 #   docker build -f aggregator/Dockerfile -t rds-guard-aggregator .
 # ================================================================
 #  Model stage: KB-Whisper small, "strict" style, for faster-whisper
@@ -30,20 +30,14 @@ RUN pip install --no-cache-dir -r /app/requirements.txt
 # Bundled Swedish Whisper model (see the model stage above)
 COPY --from=model /opt/models/ /opt/models/
 
-# Shared with the satellite: Whisper transcription (local or remote), the
-# push notification rules and the web UI
-COPY transcriber.py /app/transcriber.py
-COPY notify_rules.py /app/notify_rules.py
-COPY admin_auth.py /app/admin_auth.py
-# Map: geolocation of traffic messages and the bundled place-name registry
-COPY gazetteer.py roads.py geolocate.py geo_service.py trafikverket.py /app/
-COPY geodata/ /app/geodata/
-# Tools for measuring the map's placing (see docs/plans/placering-v2.md)
-COPY tools/measure_geolocation.py tools/eval_geolocation.py tools/geo_corpus.json /app/tools/
-COPY static/shared/ /app/static/shared/
-# Code and UI only — never .env, compose files or local data
+# The aggregator package: code, the web UI and the bundled place-name and
+# road registry. Globs, so a new module cannot be left out. Never .env,
+# compose files or local data.
 COPY aggregator/*.py /app/aggregator/
 COPY aggregator/static/ /app/aggregator/static/
+COPY aggregator/geodata/ /app/aggregator/geodata/
+# Tools for measuring the map's placing (see docs/plans/placering-v2.md)
+COPY tools/measure_geolocation.py tools/eval_geolocation.py tools/geo_corpus.json /app/tools/
 
 # The ingest API faces the internet, so the server runs as this unprivileged
 # user. The container itself starts as root, only to make the mounted data

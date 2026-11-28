@@ -6,9 +6,9 @@ import time
 
 import pytest
 
-import geo_service
-import geolocate
-import trafikverket
+from aggregator import geo_service
+from aggregator import geolocate
+from aggregator import trafikverket
 from aggregator import api, notifier
 from aggregator.pipeline import Pipeline, alert_payload
 

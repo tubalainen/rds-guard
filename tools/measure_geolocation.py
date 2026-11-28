@@ -30,8 +30,8 @@ from aggregator import config  # noqa: E402  (the aggregator's settings)
 
 _HOST = f"http://127.0.0.1:{config.WEB_PORT}"
 _EVENTS = "/api/v1/events"
-import geo_service  # noqa: E402
-import geolocate  # noqa: E402
+from aggregator import geo_service  # noqa: E402
+from aggregator import geolocate  # noqa: E402
 
 # Claude Haiku 5.5 list prices, USD per million tokens (check current prices)
 PRICE_IN, PRICE_OUT = 0.10, 0.50
@@ -135,7 +135,7 @@ def main():
 
 def compare_keyterms(api, ev, svc, node):
     """Transcribe a clip with ElevenLabs with and without place names."""
-    from transcriber import create_transcriber
+    from aggregator.transcriber import create_transcriber
     if not config.ELEVENLABS_API_KEY:
         print("  (--keyterms kräver ELEVENLABS_API_KEY)")
         return None
