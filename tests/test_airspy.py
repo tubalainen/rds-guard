@@ -2,6 +2,7 @@
 the 16-bit IQ through the channelizer (250 kHz, resampled to 171 kHz) and a
 calibration over the linearity gain."""
 
+import itertools
 import os
 
 import numpy as np
@@ -635,13 +636,15 @@ def test_lost_samples_are_logged_as_a_warning(caplog, monkeypatch):
     import io
     import logging
     import pipeline
-    # As on a host booted seconds ago (CI): monotonic time is still small
-    monkeypatch.setattr(pipeline.time, "monotonic", lambda: 5.0)
-    start = b"Streaming at 10.001 MSPS\n" * pipeline.SHORT_SKIP_FIRST
+    # As on a host booted seconds ago (CI): monotonic time is still small.
+    # airspy_rx reports once a second: the clock moves a second a reading
+    clock = itertools.count(5)
+    start = b"Streaming at 10.001 MSPS\n" * pipeline.SHORT_QUIET_SEC
     err = io.BytesIO(start + b"Streaming at 10.001 MSPS\nStreaming at  8.200 MSPS\n"
                      b"Streaming at  8.100 MSPS\nairspy_open() failed\n")
     with caplog.at_level(logging.DEBUG, logger="rds-guard"):
-        pipeline._stderr_reader(err, "airspy_rx air", 10_000_000)
+        pipeline._stderr_reader(err, "airspy_rx air", 10_000_000,
+                                clock=lambda: float(next(clock)))
     warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
     assert len(warnings) == 1 and "8.200" in warnings[0] and "samples are lost" in warnings[0]
     assert any("airspy_open() failed" in r.getMessage() for r in caplog.records
@@ -649,23 +652,27 @@ def test_lost_samples_are_logged_as_a_warning(caplog, monkeypatch):
 
 
 def test_the_first_readings_after_start_never_warn(caplog, monkeypatch):
-    """As on docker01: an Airspy R2 at 2.5 MS/s reports about 2.35 MSPS in
-    the first second, while the stream starts, and full rate after. That is
-    no loss of samples; a low reading later still is."""
+    """As on docker01 with v1.1.0 and v1.1.1: an Airspy R2 at 2.5 MS/s reports
+    2.345 MSPS in the first seconds and 2.423 (just under 97 %) about 6 s
+    after start, then full rate. The start-up never warns; a low reading
+    after it still does."""
     import io
     import logging
     import pipeline
-    monkeypatch.setattr(pipeline.time, "monotonic", lambda: 5.0)
+    clock = itertools.count(0)       # a second a reading, as airspy_rx reports
     ok = b"Streaming at 2.500 MSPS\n"
-    first = b"Streaming at 2.345 MSPS\n"
+    first = b"Streaming at 2.345 MSPS\n" + ok * 4 + b"Streaming at 2.423 MSPS\n"
     err = io.BytesIO(first + ok * 20)
     with caplog.at_level(logging.DEBUG, logger="rds-guard"):
-        pipeline._stderr_reader(err, "airspy_rx r2", 2_500_000)
+        pipeline._stderr_reader(err, "airspy_rx r2", 2_500_000,
+                                clock=lambda: float(next(clock)))
     assert not [r for r in caplog.records if r.levelno == logging.WARNING]
     caplog.clear()
+    clock = itertools.count(0)
     err = io.BytesIO(first + ok * 20 + b"Streaming at 2.100 MSPS\n")
     with caplog.at_level(logging.DEBUG, logger="rds-guard"):
-        pipeline._stderr_reader(err, "airspy_rx r2", 2_500_000)
+        pipeline._stderr_reader(err, "airspy_rx r2", 2_500_000,
+                                clock=lambda: float(next(clock)))
     warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
     assert len(warnings) == 1 and "2.100" in warnings[0]
 
