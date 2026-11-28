@@ -36,7 +36,7 @@ import sys
 import uuid
 from pathlib import Path
 
-import notify_rules
+from . import notify_rules
 
 from . import config, nodes, store
 

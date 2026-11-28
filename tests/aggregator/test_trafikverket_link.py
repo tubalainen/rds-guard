@@ -5,10 +5,10 @@ import time
 
 import pytest
 
-import geolocate as geo
+from aggregator import geolocate as geo
 from aggregator import notifier
-import notify_rules
-import trafikverket as trv
+from aggregator import notify_rules
+from aggregator import trafikverket as trv
 
 NOW = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
 

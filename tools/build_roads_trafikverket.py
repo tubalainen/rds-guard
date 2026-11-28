@@ -1,12 +1,12 @@
 """Build the road and junction registries from Trafikverket's road database.
 
 Fetches from Trafikverket's open API (NVDB):
-  - Vägnummer: the E-roads, riksvägar and länsvägar with their lines -> geodata/roads-se.tsv.gz, the same format as tools/build_roads.py
+  - Vägnummer: the E-roads, riksvägar and länsvägar with their lines -> aggregator/geodata/roads-se.tsv.gz, the same format as tools/build_roads.py
     (OpenStreetMap), read by roads.py
   - Korsning: the interchanges (trafikplatser, "Bergviksmotet"), and the
     names of Trafikverket's traffic cameras, speed cameras and road weather
     stations ("Stolpen västergående" on E18 -> Stolpen by E18)
-    -> geodata/places-trafikverket.tsv.gz, read by gazetteer.py next to the
+    -> aggregator/geodata/places-trafikverket.tsv.gz, read by gazetteer.py next to the
     OpenStreetMap names
 
 Needs a free key from https://data.trafikverket.se/ in TRAFIKVERKET_API_KEY
@@ -268,7 +268,7 @@ def main():
         probe(key)
         return
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-    outdir = args[0] if args else os.path.join(root, "geodata")
+    outdir = args[0] if args else os.path.join(root, "aggregator", "geodata")
     cache = os.path.join(root, ".gazetteer-cache", "trafikverket")
     os.makedirs(cache, exist_ok=True)
     today = time.strftime("%Y-%m-%d")

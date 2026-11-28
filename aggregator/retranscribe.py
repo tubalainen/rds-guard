@@ -56,7 +56,7 @@ def audio_file(name):
 
 
 def make_transcriber(engine):
-    from transcriber import create_transcriber
+    from .transcriber import create_transcriber
     return create_transcriber(
         engine=engine,
         language=config.TRANSCRIPTION_LANGUAGE,
@@ -92,7 +92,7 @@ class Hints:
             hints = None
             if location:
                 if self._svc is None:
-                    import geo_service
+                    from . import geo_service
                     self._svc = geo_service.create_service("rules", place_names=True)
                 place = self._svc.locate_node(location)
                 if place is not None:

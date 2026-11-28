@@ -51,7 +51,7 @@ def _start_trafikverket(pipeline):
                 out.append(place.point)
         return out
 
-    import trafikverket
+    from . import trafikverket
     return trafikverket.create_feed(
         config.TRAFIKVERKET_API_KEY, store.trv, centers,
         radius_km=config.TRAFIKVERKET_RADIUS_KM,
@@ -77,7 +77,7 @@ async def main():
     notifier.init()
 
     # Central transcription (shared implementation with the satellite)
-    from transcriber import create_transcriber
+    from .transcriber import create_transcriber
     transcriber = create_transcriber(
         engine=config.TRANSCRIPTION_ENGINE,
         language=config.TRANSCRIPTION_LANGUAGE,
@@ -102,7 +102,7 @@ async def main():
         mqtt = MqttOut()
         mqtt.start()
 
-    import geo_service
+    from . import geo_service
     geo = geo_service.create_service(
         config.GEO_ENGINE, api_key=config.ANTHROPIC_API_KEY,
         model=config.CLAUDE_MODEL, timeout=config.CLAUDE_TIMEOUT,

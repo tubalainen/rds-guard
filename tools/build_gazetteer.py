@@ -2,7 +2,7 @@
 
 Fetches named places, motorway junctions, roundabouts, tunnels, bridges,
 rest areas and lakes in Sweden from OpenStreetMap and writes them to
-geodata/gazetteer-se.tsv.gz. The file is committed and bundled in the Docker
+aggregator/geodata/gazetteer-se.tsv.gz. The file is committed and bundled in the Docker
 images, so nothing is downloaded while RDS Guard runs.
 
 Run it again now and then to pick up new names:
@@ -188,7 +188,7 @@ class CountyFinder:
 def main():
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
-        root, "geodata", "gazetteer-se.tsv.gz")
+        root, "aggregator", "geodata", "gazetteer-se.tsv.gz")
     url = os.environ.get("OVERPASS_URL", "https://overpass-api.de/api/interpreter")
     cache = os.path.join(root, ".gazetteer-cache")
     os.makedirs(cache, exist_ok=True)

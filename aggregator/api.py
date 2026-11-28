@@ -16,18 +16,18 @@ from urllib.parse import urlsplit
 
 from aiohttp import web
 
-import admin_auth
-import notify_rules
+from . import admin_auth
+from . import notify_rules
 
-import geolocate
-import trafikverket
+from . import geolocate
+from . import trafikverket
 
 from . import config, nodes, notifier, store
 from .ingest import valid_uid
 
 STATIC_DIR = pathlib.Path(__file__).parent / "static"
-# The web UI code and styles shared with the satellite (static/shared/)
-SHARED_DIR = pathlib.Path(__file__).resolve().parent.parent / "static" / "shared"
+# static/shared/ (styles, icons, vendored scripts) lives inside STATIC_DIR
+# and is served by the /static/ route.
 
 ADMIN = admin_auth.AdminAuth(lambda: config.ADMIN_PASSWORD,
                              protected=("/api/v1/notify", "/api/v1/nodes",
@@ -802,8 +802,6 @@ def create_web_app(pipeline=None, mqtt=None):
     r.add_patch("/api/v1/nodes/{node_id}", handle_update_node)
     r.add_post("/api/v1/nodes/{node_id}/recalibrate", handle_recalibrate)
     r.add_delete("/api/v1/nodes/{node_id}", handle_delete_node)
-    if SHARED_DIR.exists():
-        r.add_static("/static/shared/", SHARED_DIR, show_index=False)
     r.add_static("/static/", STATIC_DIR, show_index=False)
     r.add_get("/", handle_index)
     return app

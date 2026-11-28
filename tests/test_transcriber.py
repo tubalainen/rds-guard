@@ -2,8 +2,8 @@
 
 import pytest
 
-import transcriber
-from transcriber import Transcriber, parse_keyterms, resolve_model
+from aggregator import transcriber
+from aggregator.transcriber import Transcriber, parse_keyterms, resolve_model
 
 
 class FakeResponse:

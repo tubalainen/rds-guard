@@ -68,7 +68,7 @@ def _attr(value):
 def merge_centers(centers, radius_km, limit=MAX_CENTERS):
     """Drop centers that lie close to one already kept (an aggregator's
     nodes are often near each other); at most limit are kept."""
-    import gazetteer as gz
+    from . import gazetteer as gz
     kept = []
     for c in centers:
         if c is None:

@@ -9,7 +9,7 @@ import threading
 
 import pytest
 
-import trafikverket as trv
+from aggregator import trafikverket as trv
 
 KARLSTAD = (59.38091, 13.50276)
 

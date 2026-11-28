@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-import geolocate
-import notify_rules
+from aggregator import geolocate
+from aggregator import notify_rules
 from aggregator import import_satellite as imp
 
 

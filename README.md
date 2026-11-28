@@ -1,4 +1,4 @@
-# <img src="static/shared/icons/favicon.svg" width="40" height="40" alt="" align="top"> RDS Guard
+# <img src="aggregator/static/shared/icons/favicon.svg" width="40" height="40" alt="" align="top"> RDS Guard
 
 FM radio traffic and emergency monitoring for Sweden. RTL-SDR dongles decode RDS, capture traffic announcements and emergency broadcasts (VMA) and record them; a central aggregator transcribes the audio with ElevenLabs Scribe (falling back to a local, Swedish-tuned Whisper model), places each message on a map, sends push notifications over MQTT by rules you set in the web UI, and serves a web archive of everything that was heard.
 
@@ -570,7 +570,7 @@ is shown with a **Rättad** tag; tap the tag to switch to the original text
 and back.
 
 The audio player is [wavesurfer.js](https://wavesurfer.xyz/) 7 (BSD-3,
-bundled in `static/shared/vendor/`, no CDN): a waveform you can click in,
+bundled in `aggregator/static/shared/vendor/`, no CDN): a waveform you can click in,
 playback speed and download.
 
 **Admin → Noder** lists the satellites: online or not, each dongle and its
@@ -801,7 +801,7 @@ ElevenLabs and Claude are options that make it better:
 
 Coordinates never come from an AI: Claude only names places, and the names
 are looked up in a **place-name registry** bundled in the image
-(`geodata/gazetteer-se.tsv.gz`, about all Swedish towns, villages,
+(`aggregator/geodata/gazetteer-se.tsv.gz`, about all Swedish towns, villages,
 junctions, roundabouts, tunnels, bridges, rest areas, airports and lakes
 from [OpenStreetMap](https://www.openstreetmap.org/copyright), ODbL). Only
 names within 200 km of the node's location are considered, which tells apart
@@ -863,13 +863,13 @@ places every message again from the new texts.
 
 Places missing from OpenStreetMap, or the one of several same-named places
 that the traffic desk means, are added by hand in
-`geodata/places-local.tsv` (name, kind, lat, lon, county; one per line). A
+`aggregator/geodata/places-local.tsv` (name, kind, lat, lon, county; one per line). A
 name there replaces OpenStreetMap entries of the same name within 5 km and
 wins over the others.
 
 ### Roads
 
-A **road registry** is bundled too (`geodata/roads-se.tsv.gz`): where
+A **road registry** is bundled too (`aggregator/geodata/roads-se.tsv.gz`): where
 Sweden's numbered roads run (E-roads, riksvägar and länsvägar, simplified
 to within 20 m), from Trafikverket. When a message names a road ("riksväg
 61 vid Kärr") it is used to:
@@ -886,7 +886,7 @@ the receiver (a misheard one) changes nothing.
 The registry is built from Trafikverket's road database (NVDB, the official
 road numbers of all E-roads, riksvägar and länsvägar, about 1.3 MB) with
 `tools/build_roads_trafikverket.py`. It also writes
-`geodata/places-trafikverket.tsv.gz`, which is added to the place names:
+`aggregator/geodata/places-trafikverket.tsv.gz`, which is added to the place names:
 
 - Trafikverket's interchanges (trafikplatser, "Bergviksmotet"; one named
   after a place, "Hynboholm", is also found as "Hynboholmsmotet")
@@ -999,25 +999,30 @@ rds-guard/
 ├── receivers.example.yml         # Dongles and their stations
 ├── .env.example
 ├── .env.satellite.example        # A satellite on its own
-├── rds_guard.py          # Satellite: rules engine, stations, housekeeping
-├── config.py             # Satellite settings
-├── receivers.py          # receivers.yml: dongles, stations, checks
-├── dongles.py            # rtl_test: connected dongles, serial numbers, gain steps
-├── pipeline.py           # One rtl_sdr + Channelizer + redsea per dongle
-├── channelizer.py        # Wideband IQ → one FM demodulated stream per station (numpy)
-├── audio_tee.py          # Audio to redsea and the recorder
-├── audio_recorder.py     # Recordings (OGG/Opus via ffmpeg) to /data/spool
-├── gain_tuner.py         # Gain and ppm calibration per dongle
-├── event_store.py        # satellite.db: events, outbox, calibration
-├── uplink.py             # Satellite → aggregator: join, outbox, heartbeat
-├── satellite_health.py   # Docker health check
+├── entrypoint.sh                 # The satellite's start script
+├── satellite/            # The satellite (copied flat into /app of its image)
+│   ├── rds_guard.py          # Rules engine, stations, housekeeping
+│   ├── config.py             # Satellite settings
+│   ├── receivers.py          # receivers.yml: dongles, stations, checks
+│   ├── dongles.py            # rtl_test: connected dongles, serial numbers, gain steps
+│   ├── sdr.py                # RTL-SDR and Airspy input
+│   ├── pipeline.py           # One rtl_sdr + Channelizer + redsea per dongle
+│   ├── channelizer.py        # Wideband IQ → one FM demodulated stream per station (numpy)
+│   ├── audio_tee.py          # Audio to redsea and the recorder
+│   ├── audio_recorder.py     # Recordings (OGG/Opus via ffmpeg) to /data/spool
+│   ├── gain_tuner.py         # Gain and ppm calibration per dongle
+│   ├── dongle_check.py       # Start-up check that a dongle hears something
+│   ├── event_store.py        # satellite.db: events, outbox, calibration
+│   ├── uplink.py             # Satellite → aggregator: join, outbox, heartbeat
+│   └── satellite_health.py   # Docker health check
 ├── aggregator/           # The aggregator (its own image, see its README)
-├── transcriber.py        # Speech to text (aggregator)
-├── geolocate.py, gazetteer.py, roads.py, geo_service.py  # The map (aggregator)
-├── trafikverket.py       # Trafikverket's deviations (aggregator)
-├── notify_rules.py       # Push rules (aggregator)
-├── geodata/              # Place names and roads (aggregator)
-├── static/shared/        # The web UI (aggregator)
+│   ├── app.py, api.py, ingest.py, store.py, pipeline.py, …  # Server, API, database
+│   ├── transcriber.py        # Speech to text
+│   ├── geolocate.py, gazetteer.py, roads.py, geo_service.py  # The map
+│   ├── trafikverket.py       # Trafikverket's deviations
+│   ├── notify_rules.py       # Push rules
+│   ├── geodata/              # Place names and roads
+│   └── static/               # The web UI (static/shared/: styles, icons, vendored scripts)
 ├── tools/                # Building geodata, measuring the map, KB-Whisper conversion
 ├── docs/                 # Architecture, protocol, plans, release notes
 └── tests/                # pytest suite (pip install -r requirements-dev.txt; pytest)

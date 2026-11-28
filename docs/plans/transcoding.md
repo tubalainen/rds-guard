@@ -1,5 +1,9 @@
 # Voice Recording & Transcription Plan
 
+Status: historical. Built in February 2026 for the single-program RDS Guard;
+transcription now lives in the aggregator (`aggregator/transcriber.py`).
+Moved here from the repo root on 2026-11-28 (docs/plans/mappstruktur.md).
+
 ## Objective
 
 When a Traffic Announcement (TA), Emergency Broadcast, or similar RDS event

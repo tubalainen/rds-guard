@@ -9,8 +9,8 @@ broadcast arrives. Messages go to <MQTT_TOPIC_PREFIX>/notify/<rule topic>.
 import logging
 import threading
 
-import notify_rules
-import trafikverket
+from . import notify_rules
+from . import trafikverket
 
 from . import config, store
 

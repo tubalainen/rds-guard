@@ -13,7 +13,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-import trafikverket
+from . import trafikverket
 
 from . import config, notifier, store
 from .ingest import Hooks
@@ -281,7 +281,7 @@ class Pipeline(Hooks):
     @property
     def backfill(self):
         if getattr(self, "_backfill", None) is None:
-            import geo_service
+            from . import geo_service
             self._backfill = geo_service.Backfill(
                 store.geo_pending, self._place_older, self._placeable_count)
         return self._backfill
@@ -300,7 +300,7 @@ class Pipeline(Hooks):
     def rebuild_status(self):
         """What a rebuild of the map would do: messages, engine, cost, and
         how far placing has come."""
-        import geo_service
+        from . import geo_service
         bf = self.backfill_status()
         out = geo_service.rebuild_estimate(bf["engine"], store.geo_placeable_count())
         out.update(available=bf["available"], running=bf["running"], backfill=bf)

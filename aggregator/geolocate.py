@@ -33,8 +33,8 @@ import sqlite3
 import time
 from dataclasses import dataclass, field
 
-import gazetteer as gz
-from roads import along as roads_along
+from . import gazetteer as gz
+from .roads import along as roads_along
 
 log = logging.getLogger("rds-guard")
 

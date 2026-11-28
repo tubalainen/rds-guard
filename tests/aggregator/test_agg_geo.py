@@ -4,8 +4,8 @@ import gzip
 
 import pytest
 
-import geo_service
-import geolocate
+from aggregator import geo_service
+from aggregator import geolocate
 from aggregator import api, config
 from aggregator.pipeline import Pipeline, alert_payload
 
