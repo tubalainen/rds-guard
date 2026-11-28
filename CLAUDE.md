@@ -39,8 +39,13 @@ checks it).
 
 ## How to work
 
-- The chat is in Swedish, and so is the web UI. README, docs, code
-  comments and release notes are in English.
+- The chat is in Swedish, and so are the web UI and the documentation
+  (README.md, aggregator/README.md, docs/, tools/e2e/README.md). Code
+  comments, log messages and release notes are in English.
+- README.md is the short entry point (what it is, screenshots, quick
+  start, P4 frequencies). Reference material goes in docs/: satelliter.md,
+  webbgranssnitt.md, karta.md, push-och-mqtt.md, drift.md, utveckling.md.
+  Screenshots are in docs/screenshots/, taken from the live web UI.
 - For larger changes, write a plan in `docs/plans/` first, ask questions
   and challenge the idea where it is weak. Wait for approval before
   building.
