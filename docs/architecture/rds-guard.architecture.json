@@ -2,114 +2,111 @@
   "schema_version": 1,
   "diagram_type": "architecture",
   "meta": {
-    "title": "RDS Guard: satellites and aggregator",
+    "title": "RDS Guard: satelliter och aggregator",
     "output": "docs/architecture/rds-guard.architecture.html",
     "quality_profile": "showcase",
-    "locale": "en",
     "repository": {
       "url": "https://github.com/tubalainen/rds-guard",
-      "provider": "github",
-      "revision": "0513b4b973de61a8e8671e3d2a06850f0cd0c8a4"
+      "revision": "2cc88dfaf67102a6f975f2b75b1d6316cd8aebd0"
+    },
+    "legend": {
+      "entries": {
+        "frontend": {
+          "label": "Webb"
+        },
+        "backend": {
+          "label": "Tjänst"
+        },
+        "database": {
+          "label": "Databas"
+        },
+        "cloud": {
+          "label": "Moln, valfritt"
+        },
+        "security": {
+          "label": "Säkerhet"
+        },
+        "external": {
+          "label": "Extern"
+        }
+      }
     }
   },
   "layout": {
     "mode": "grid",
     "cols": 5,
-    "cellW": 150,
-    "gapX": 72,
-    "gapY": 92
+    "cellW": 146,
+    "gapX": 64,
+    "gapY": 96
   },
   "components": [
     {
-      "id": "decoder",
+      "id": "radio",
       "type": "backend",
-      "label": "Radio decoder",
-      "sublabel": "RTL-SDR, rtl_fm + redsea",
+      "label": "Mottagare",
+      "sublabel": "RTL-SDR / Airspy, redsea",
       "sources": [
         {
-          "path": "docker-compose.yml",
-          "line": 13,
-          "end_line": 14
+          "path": "satellite/pipeline.py",
+          "line": 240,
+          "end_line": 290,
+          "label": "en kedja per dongel"
         },
         {
-          "path": "pipeline.py",
-          "line": 90,
-          "end_line": 133
+          "path": "satellite/channelizer.py",
+          "line": 350,
+          "end_line": 374,
+          "label": "en ström per station"
         },
         {
-          "path": "pipeline.py",
-          "line": 491,
-          "end_line": 502
+          "path": "satellite/gain_tuner.py",
+          "line": 521,
+          "end_line": 557,
+          "label": "gain- och ppm-kalibrering"
         }
       ],
-      "row": 1,
+      "row": 0,
       "col": 0
     },
     {
       "id": "rules",
       "type": "backend",
-      "label": "Rules engine",
-      "sublabel": "TA / alarm → events",
+      "label": "Regelmotor",
+      "sublabel": "TA / PTY Alarm, inspelning",
       "sources": [
         {
-          "path": "rds_guard.py",
-          "line": 260,
-          "end_line": 341
+          "path": "satellite/rds_guard.py",
+          "line": 303,
+          "end_line": 400,
+          "label": "TA och larm blir händelser"
         },
         {
-          "path": "rds_guard.py",
-          "line": 1071,
-          "end_line": 1080
-        },
-        {
-          "path": "audio_recorder.py",
-          "line": 118,
-          "end_line": 148
+          "path": "satellite/audio_recorder.py",
+          "line": 25,
+          "end_line": 60,
+          "label": "OGG/Opus till spool"
         }
       ],
-      "row": 1,
+      "row": 0,
       "col": 1
     },
     {
-      "id": "sat_store",
+      "id": "satdb",
       "type": "database",
-      "label": "Event store",
-      "sublabel": "SQLite + outbox",
+      "label": "satellite.db",
+      "sublabel": "händelser + utkorg",
       "sources": [
         {
-          "path": "event_store.py",
-          "line": 76,
-          "end_line": 86
+          "path": "satellite/event_store.py",
+          "line": 108,
+          "end_line": 127,
+          "label": "databasen"
         },
         {
-          "path": "event_store.py",
-          "line": 106,
-          "end_line": 127
-        },
-        {
-          "path": "event_store.py",
-          "line": 413,
-          "end_line": 426
-        }
-      ],
-      "row": 1,
-      "col": 2
-    },
-    {
-      "id": "sat_web",
-      "type": "frontend",
-      "label": "Local web UI",
-      "sublabel": ":8022 events, audio",
-      "sources": [
-        {
-          "path": "web_server.py",
-          "line": 50,
-          "end_line": 50
-        },
-        {
-          "path": "web_server.py",
-          "line": 210,
-          "end_line": 230
+          "path": "satellite/event_store.py",
+          "line": 409,
+          "end_line": 453,
+          "label": "utkorgen"
         }
       ],
       "row": 0,
@@ -119,297 +116,384 @@
       "id": "uplink",
       "type": "backend",
       "label": "Uplink",
-      "sublabel": "queued, in order",
+      "sublabel": "köer + heartbeat 10 s",
       "sources": [
         {
-          "path": "uplink.py",
-          "line": 146,
-          "end_line": 169
+          "path": "satellite/uplink.py",
+          "line": 515,
+          "end_line": 568,
+          "label": "köer och heartbeat"
         },
         {
-          "path": "uplink.py",
-          "line": 229,
-          "end_line": 245
+          "path": "satellite/uplink.py",
+          "line": 247,
+          "end_line": 282,
+          "label": "anslutning och godkännande"
         },
         {
-          "path": "config.py",
-          "line": 159,
-          "end_line": 168
+          "path": "satellite/rds_guard.py",
+          "line": 673,
+          "end_line": 680,
+          "label": "egen aggregator + ALSO_REPORT_TO"
+        }
+      ],
+      "row": 0,
+      "col": 3
+    },
+    {
+      "id": "proxy",
+      "type": "security",
+      "label": "HTTPS-proxy",
+      "sublabel": "reverse proxy eller tunnel",
+      "sources": [
+        {
+          "path": "aggregator/docker-compose.yml",
+          "line": 25,
+          "end_line": 27,
+          "label": "portarna 8080 och 8081"
+        }
+      ],
+      "row": 0,
+      "col": 4
+    },
+    {
+      "id": "ingest",
+      "type": "backend",
+      "label": "Ingest-API",
+      "sublabel": ":8081, token per nod",
+      "sources": [
+        {
+          "path": "aggregator/ingest.py",
+          "line": 335,
+          "end_line": 376,
+          "label": "protokoll och token"
+        },
+        {
+          "path": "aggregator/ingest.py",
+          "line": 398,
+          "end_line": 454,
+          "label": "händelser och ljud"
+        },
+        {
+          "path": "aggregator/ingest.py",
+          "line": 509,
+          "end_line": 577,
+          "label": "anslutning"
+        }
+      ],
+      "row": 1,
+      "col": 4
+    },
+    {
+      "id": "aggdb",
+      "type": "database",
+      "label": "aggregator.db",
+      "sublabel": "sändningar, ljud, regler",
+      "sources": [
+        {
+          "path": "aggregator/store.py",
+          "line": 988,
+          "end_line": 1187,
+          "label": "mottagningar blir sändningar"
+        },
+        {
+          "path": "aggregator/store.py",
+          "line": 68,
+          "end_line": 100,
+          "label": "databasen"
         }
       ],
       "row": 1,
       "col": 3
     },
     {
-      "id": "proxy",
-      "type": "security",
-      "label": "HTTPS proxy",
-      "sublabel": "reverse proxy or tunnel",
+      "id": "web",
+      "type": "frontend",
+      "label": "Webbgränssnitt",
+      "sublabel": ":8080 LAN, Admin",
       "sources": [
         {
-          "path": "aggregator/docker-compose.yml",
-          "line": 26,
-          "end_line": 27
+          "path": "aggregator/api.py",
+          "line": 766,
+          "end_line": 807,
+          "label": "webb och läs-API"
+        },
+        {
+          "path": "aggregator/static/shared/rdsui.js",
+          "line": 1282,
+          "end_line": 1370,
+          "label": "sidorna"
+        }
+      ],
+      "row": 1,
+      "col": 2
+    },
+    {
+      "id": "proc",
+      "type": "backend",
+      "label": "Bearbetning",
+      "sublabel": "transkribera, larma",
+      "sources": [
+        {
+          "path": "aggregator/pipeline.py",
+          "line": 122,
+          "end_line": 185,
+          "label": "händelser in, bästa ljudet"
+        },
+        {
+          "path": "aggregator/transcriber.py",
+          "line": 270,
+          "end_line": 292,
+          "label": "KB-Whisper eller ElevenLabs"
+        },
+        {
+          "path": "aggregator/pipeline.py",
+          "line": 450,
+          "end_line": 473,
+          "label": "ett larm per händelse"
+        }
+      ],
+      "row": 2,
+      "col": 3
+    },
+    {
+      "id": "geo",
+      "type": "backend",
+      "label": "Karta",
+      "sublabel": "orter, vägar, incidenter",
+      "sources": [
+        {
+          "path": "aggregator/pipeline.py",
+          "line": 233,
+          "end_line": 261,
+          "label": "placera ett meddelande"
+        },
+        {
+          "path": "aggregator/geo_service.py",
+          "line": 100,
+          "end_line": 130,
+          "label": "regler eller Claude"
+        },
+        {
+          "path": "aggregator/trafikverket.py",
+          "line": 1126,
+          "end_line": 1180,
+          "label": "Trafikverkets avvikelser"
         }
       ],
       "row": 2,
       "col": 1
     },
     {
-      "id": "ingest",
+      "id": "push",
       "type": "backend",
-      "label": "Ingest API",
-      "sublabel": ":8081, token per node",
+      "label": "Push och MQTT",
+      "sublabel": "regler → rds/notify",
       "sources": [
         {
-          "path": "aggregator/ingest.py",
-          "line": 418,
-          "end_line": 433
+          "path": "aggregator/notifier.py",
+          "line": 42,
+          "end_line": 72,
+          "label": "pröva reglerna"
         },
         {
-          "path": "aggregator/ingest.py",
-          "line": 329,
-          "end_line": 329
+          "path": "aggregator/notify_rules.py",
+          "line": 269,
+          "end_line": 290,
+          "label": "matchning"
         },
         {
-          "path": "aggregator/ingest.py",
-          "line": 367,
-          "end_line": 372
+          "path": "aggregator/mqtt_out.py",
+          "line": 41,
+          "end_line": 94,
+          "label": "MQTT"
         }
       ],
       "row": 2,
-      "col": 2
+      "col": 4
     },
     {
-      "id": "agg_pipeline",
-      "type": "backend",
-      "label": "Processing",
-      "sublabel": "transcription, alerts",
+      "id": "trafikverket",
+      "type": "external",
+      "label": "Trafikverket",
+      "sublabel": "öppet API, valfritt",
       "sources": [
         {
-          "path": "aggregator/pipeline.py",
-          "line": 117,
-          "end_line": 146
-        },
+          "path": "aggregator/trafikverket.py",
+          "line": 1160,
+          "end_line": 1175,
+          "label": "anropet"
+        }
+      ],
+      "row": 2,
+      "col": 0
+    },
+    {
+      "id": "claude",
+      "type": "cloud",
+      "label": "Claude API",
+      "sublabel": "valfritt, 1–3 öre",
+      "sources": [
         {
-          "path": "aggregator/pipeline.py",
-          "line": 156,
-          "end_line": 164
-        },
+          "path": "aggregator/geolocate.py",
+          "line": 772,
+          "end_line": 800,
+          "label": "läser meddelandet"
+        }
+      ],
+      "row": 3,
+      "col": 1
+    },
+    {
+      "id": "elevenlabs",
+      "type": "cloud",
+      "label": "ElevenLabs",
+      "sublabel": "valfritt, 2–3 öre",
+      "sources": [
         {
-          "path": "aggregator/pipeline.py",
-          "line": 225,
-          "end_line": 242
+          "path": "aggregator/transcriber.py",
+          "line": 387,
+          "end_line": 423,
+          "label": "Scribe"
         }
       ],
       "row": 3,
       "col": 3
     },
     {
-      "id": "agg_store",
-      "type": "database",
-      "label": "Aggregator store",
-      "sublabel": "SQLite + audio",
-      "sources": [
-        {
-          "path": "aggregator/store.py",
-          "line": 49,
-          "end_line": 92
-        },
-        {
-          "path": "aggregator/store.py",
-          "line": 263,
-          "end_line": 306
-        }
-      ],
-      "row": 2,
-      "col": 3
-    },
-    {
-      "id": "agg_web",
-      "type": "frontend",
-      "label": "Aggregator UI",
-      "sublabel": ":8080 LAN, read API",
-      "sources": [
-        {
-          "path": "aggregator/api.py",
-          "line": 123,
-          "end_line": 123
-        },
-        {
-          "path": "aggregator/api.py",
-          "line": 271,
-          "end_line": 291
-        }
-      ],
-      "row": 2,
-      "col": 4
-    },
-    {
       "id": "mqtt",
       "type": "external",
-      "label": "MQTT broker",
-      "sublabel": "optional, Home Assistant",
+      "label": "MQTT-broker",
+      "sublabel": "Home Assistant m.fl.",
       "sources": [
-        {
-          "path": "aggregator/mqtt_out.py",
-          "line": 61,
-          "end_line": 76
-        },
         {
           "path": "aggregator/mqtt_out.py",
           "line": 81,
-          "end_line": 94
+          "end_line": 94,
+          "label": "publicering"
         }
       ],
-      "row": 4,
-      "col": 3
-    },
-    {
-      "id": "elevenlabs",
-      "type": "cloud",
-      "label": "ElevenLabs Scribe",
-      "sublabel": "speech-to-text API",
-      "sources": [
-        {
-          "path": "transcriber.py",
-          "line": 360,
-          "end_line": 394
-        },
-        {
-          "path": "transcriber.py",
-          "line": 244,
-          "end_line": 264
-        },
-        {
-          "path": "aggregator/config.py",
-          "line": 68,
-          "end_line": 68
-        }
-      ],
-      "row": 4,
+      "row": 3,
       "col": 4
     }
   ],
   "boundaries": [
     {
       "kind": "region",
-      "label": "Satellite host (each friend)",
+      "label": "Satellit (en eller flera, vid antennen)",
       "wraps": [
-        "decoder",
+        "radio",
         "rules",
-        "sat_store",
-        "sat_web",
+        "satdb",
         "uplink"
       ]
     },
     {
       "kind": "region",
-      "label": "Aggregator host",
+      "label": "Aggregator",
       "wraps": [
         "ingest",
-        "agg_pipeline",
-        "agg_store",
-        "agg_web"
+        "aggdb",
+        "web",
+        "proc",
+        "geo",
+        "push"
       ]
     }
   ],
   "connections": [
     {
-      "id": "decoder-rules",
-      "from": "decoder",
+      "id": "radio-rules",
+      "from": "radio",
       "to": "rules",
-      "label": "JSON"
+      "label": "RDS + ljud"
     },
     {
-      "id": "rules-store",
+      "id": "rules-satdb",
       "from": "rules",
-      "to": "sat_store",
-      "label": "events"
+      "to": "satdb",
+      "label": "händelser"
     },
     {
-      "id": "store-web",
-      "from": "sat_store",
-      "to": "sat_web",
-      "label": "query"
-    },
-    {
-      "id": "store-uplink",
-      "from": "sat_store",
+      "id": "satdb-uplink",
+      "from": "satdb",
       "to": "uplink",
-      "label": "outbox"
+      "label": "utkorg"
     },
     {
       "id": "uplink-proxy",
       "from": "uplink",
       "to": "proxy",
       "label": "HTTPS + token",
-      "variant": "emphasis",
-      "fromSide": "bottom",
-      "toSide": "top"
+      "variant": "emphasis"
     },
     {
       "id": "proxy-ingest",
       "from": "proxy",
       "to": "ingest",
-      "label": "HTTP :8081"
+      "label": "HTTP :8081",
+      "labelDy": 24
     },
     {
-      "id": "ingest-store",
+      "id": "ingest-aggdb",
       "from": "ingest",
-      "to": "agg_store",
-      "label": "upsert"
+      "to": "aggdb",
+      "label": "slå ihop"
     },
     {
-      "id": "ingest-pipeline",
+      "id": "ingest-proc",
       "from": "ingest",
-      "to": "agg_pipeline",
-      "label": "hooks"
+      "to": "proc",
+      "label": "nytt ljud"
     },
     {
-      "id": "pipeline-store",
-      "from": "agg_pipeline",
-      "to": "agg_store",
-      "label": "transcripts"
+      "id": "aggdb-web",
+      "from": "aggdb",
+      "to": "web",
+      "label": "läs"
     },
     {
-      "id": "pipeline-mqtt",
-      "from": "agg_pipeline",
-      "to": "mqtt",
-      "label": "alerts",
+      "id": "proc-geo",
+      "from": "proc",
+      "to": "geo",
+      "label": "placera"
+    },
+    {
+      "id": "proc-push",
+      "from": "proc",
+      "to": "push",
+      "label": "färdig händelse",
+      "labelDy": 18
+    },
+    {
+      "id": "proc-elevenlabs",
+      "from": "proc",
+      "to": "elevenlabs",
+      "label": "ljud → text",
+      "variant": "dashed",
+      "labelDy": 24
+    },
+    {
+      "id": "geo-claude",
+      "from": "geo",
+      "to": "claude",
+      "label": "orter",
+      "variant": "dashed",
+      "labelDy": 24
+    },
+    {
+      "id": "trafikverket-geo",
+      "from": "trafikverket",
+      "to": "geo",
+      "label": "avvikelser",
       "variant": "dashed"
     },
     {
-      "id": "agg-store-web",
-      "from": "agg_store",
-      "to": "agg_web",
-      "label": "query"
-    },
-    {
-      "id": "pipeline-elevenlabs",
-      "from": "agg_pipeline",
-      "to": "elevenlabs",
-      "label": "audio → text"
-    }
-  ],
-  "cards": [
-    {
-      "dot": "emerald",
-      "title": "Satellite (standalone without UPLINK_URL)",
-      "items": [
-        "Keeps its own events, audio, transcriptions and optional MQTT; transcribes with ElevenLabs or the bundled KB-Whisper",
-        "Uplink sends event metadata, OGG audio and a 10 s heartbeat over HTTPS with a node token; never transcriptions",
-        "Only outbound HTTPS; queued locally for up to 72 h when offline"
-      ]
-    },
-    {
-      "dot": "cyan",
-      "title": "Aggregator",
-      "items": [
-        "Only the ingest port (8081) is public, behind your HTTPS reverse proxy or a Cloudflare Tunnel; it serves /api/v1/ingest/* and nothing else",
-        "Transcribes uploaded audio centrally with ElevenLabs Scribe; local KB-Whisper (strict) takes over on API errors or without a key; one MQTT alert per event",
-        "Web UI, read API and node admin stay on the LAN (no login)"
-      ]
+      "id": "push-mqtt",
+      "from": "push",
+      "to": "mqtt",
+      "label": "larm, push",
+      "labelDy": 24
     }
   ]
 }
