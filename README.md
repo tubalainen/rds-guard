@@ -6,6 +6,22 @@ Built for Sveriges Radio P4, Sweden's primary traffic announcement carrier and e
 
 <img width="1706" height="1392" alt="image" src="https://github.com/user-attachments/assets/f13e254d-0a31-4c74-b32b-f32b9b7c42bd" />
 
+## Videos
+
+A video series in Swedish on YouTube ([the whole
+playlist](https://www.youtube.com/playlist?list=PLPbRGEipL71g)):
+
+1. [Introduktion](https://www.youtube.com/watch?v=ikr6DpZHCD8) (4:27): what
+   RDS Guard does and why.
+2. [Installationsbeskrivning](https://www.youtube.com/watch?v=mPjfJpnZpHo)
+   (5:59): from antenna and dongle to a running installation.
+3. [Arkitektur och avancerade
+   inställningar](https://www.youtube.com/watch?v=x1siTRxt8_w) (17:02):
+   satellites, gain, transcription, the map, and the ElevenLabs, Claude and
+   Trafikverket keys.
+4. [Pushnotifieringar och regelverk](https://www.youtube.com/watch?v=VBbgXQJlK5k)
+   (11:09): push rules, MQTT and notifications in Home Assistant.
+
 ## What it does
 
 RDS Guard is two containers:
@@ -157,7 +173,8 @@ receivers:
 For the best transcriptions, add an [ElevenLabs](https://elevenlabs.io) API
 key (about 2–3 öre per traffic announcement); without one, audio is
 transcribed locally. For MQTT, set `MQTT_ENABLED=true` and `MQTT_HOST`. Then
-run `docker compose up -d` again.
+run `docker compose up -d --force-recreate` so the running containers read
+the new `.env` (`docker compose restart` does not).
 
 To update later, run `docker compose pull && docker compose up -d` in the
 same folder. Your `.env`, `rds-data` and `aggregator-data` are kept.
@@ -659,16 +676,17 @@ Home Assistant example:
 ```yaml
 automation:
   - alias: "RDS Guard push"
-    trigger:
-      - platform: mqtt
+    triggers:
+      - trigger: mqtt
         topic: "rds/notify/#"
-    action:
-      - service: notify.mobile_app_your_phone
+    actions:
+      - action: notify.mobile_app_your_phone
         data:
           title: "{{ trigger.payload_json.title }}"
           message: "{{ trigger.payload_json.message }}"
           data:
-            url: "{{ trigger.payload_json.url }}"
+            url: "{{ trigger.payload_json.url }}"          # iPhone
+            clickAction: "{{ trigger.payload_json.url }}"  # Android
 ```
 
 ## Map
@@ -919,14 +937,14 @@ And a notification with the transcription when it has ended:
 ```yaml
 automation:
   - alias: "Traffic Alert with Transcription"
-    trigger:
-      - platform: mqtt
+    triggers:
+      - trigger: mqtt
         topic: "rds/alert"
-    condition:
+    conditions:
       - condition: template
         value_template: "{{ trigger.payload_json.event_type == 'traffic_announcement' }}"
-    action:
-      - service: notify.mobile_app
+    actions:
+      - action: notify.mobile_app_your_phone
         data:
           title: "Traffic announcement on P4"
           message: >
