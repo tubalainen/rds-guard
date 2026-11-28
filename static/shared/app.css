@@ -551,11 +551,15 @@ details.help[open] summary { margin-bottom: 10px; }
 
 /* ---------------------------------------------------------------- map */
 
-.map-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+/* The map page uses most of the window: wider than other pages (the header
+   follows), and the map as tall as the window allows */
+.main:has(> .map-layout), body:has(.map-layout) .top-inner { max-width: 2200px; }
+.map-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
 .map-note-slot:empty { display: none; }
 .map-box { position: relative; }
 .map {
-    height: min(72vh, 680px); min-height: 360px;
+    /* Header, page head and legend take about 240 px */
+    height: calc(100vh - 240px); height: calc(100dvh - 240px); min-height: 420px;
     border-radius: var(--radius); border: 1px solid var(--border);
     background: var(--surface-2); z-index: 0;
 }
@@ -579,7 +583,9 @@ html.map-full-open, html.map-full-open body { overflow: hidden; }
 .lg-dot { width: 10px; height: 10px; border-radius: 50%; background: #D92D20; border: 2px solid #fff; box-shadow: 0 0 0 1px #D92D20; }
 .lg-dot.grey { background: #667085; box-shadow: 0 0 0 1px #667085; }
 .lg-ring { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #D92D20; background: rgba(217, 45, 32, .12); }
-.map-list { max-height: min(72vh, 680px); overflow: auto; }
+.map-list { max-height: max(420px, calc(100dvh - 240px)); overflow: auto; }
+/* On a big map the popup's text is larger (map.js sets the class) */
+.map.pop-big .inc-pop { zoom: 1.2; }
 .map-note {
     padding: 12px 14px; border-radius: 12px;
     background: var(--warn-bg); color: var(--warn); font-size: 14px;
@@ -657,7 +663,7 @@ html.map-full-open, html.map-full-open body { overflow: hidden; }
 
 @media (max-width: 960px) {
     .map-layout { grid-template-columns: 1fr; }
-    .map { height: 60vh; }
+    .map { height: 70vh; height: 70dvh; min-height: 360px; }
     .map-list { max-height: none; }
 }
 

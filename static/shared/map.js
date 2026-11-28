@@ -84,6 +84,27 @@ const RDSMap = (() => {
     const EXPAND = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
     const SHRINK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
 
+    /** Popups follow the map's size: wider and with larger text on a big
+     *  map, never taller than the map (the rest scrolls inside the popup),
+     *  so a long timeline can be read whole. Also after a resize, e.g. when
+     *  full screen is entered with a popup open. */
+    function fitPopups(map) {
+        let open = null;
+        function fit() {
+            if (!open) return;
+            const { x, y } = map.getSize();
+            map.getContainer().classList.toggle('pop-big', x >= 1400 && y >= 700);
+            const o = open.options;
+            o.maxWidth = Math.max(200, Math.min(600, Math.round(x * 0.4), x - 90));
+            o.minWidth = Math.min(260, o.maxWidth);
+            o.maxHeight = Math.max(160, y - 110);
+            open.update();
+        }
+        map.on('popupopen', (e) => { open = e.popup; fit(); });
+        map.on('popupclose', (e) => { if (open === e.popup) open = null; });
+        map.on('resize', fit);
+    }
+
     /** A button that fills the screen with the map box (map and legend):
      *  the browser's full screen where it can, else the whole window
      *  (Safari on iPhone has no full screen for elements). Returns an exit
@@ -545,6 +566,7 @@ const RDSMap = (() => {
         if (!ctx.alive()) return;
         const map = newMap(root.querySelector('#map'));
         map.fitBounds(SWEDEN);
+        fitPopups(map);
         const exitFull = fullscreenControl(map, root.querySelector('.map-box'));
         const layer = L.layerGroup().addTo(map);
         const nodeLayer = L.layerGroup().addTo(map);
