@@ -81,9 +81,10 @@ tycker inte att det är värt det.
   `__file__`) fungerar oförändrad, eftersom mappen följer med.
 - `SHARED_DIR` i `api.py` blir `parent / "static" / "shared"`. Mappen ligger
   då inne i `STATIC_DIR`, så den egna routen `/static/shared/` kan tas bort
-  (`/static/` täcker den). URL:en `/static/shared/…` ändras inte, men jag
-  kontrollerar att cache-headers och `?v=`-omskrivningen beter sig som förut
-  (`test_agg_static_cache.py` och en titt i Playwright).
+  (`/static/` täcker den). URL:en `/static/shared/…` ändras inte. Cache-headers
+  och `?v=`-omskrivningen kontrolleras av `test_agg_api.py` och
+  `test_agg_static_cache.py`, och filerna av bildkontrollen. Ingen
+  Playwright-körning, eftersom inget i gränssnittet ändras.
 - Aggregatorns Dockerfile: raderna för `transcriber`, `notify_rules`,
   `admin_auth`, geo-modulerna, `geodata/` och `static/shared/` försvinner.
   Kvar blir `COPY aggregator/ /app/aggregator/` (med `.dockerignore` för

@@ -59,6 +59,16 @@ def test_satellite_modules_only_import_each_other():
         assert not bad, f"satellite/{mod}.py imports {bad}, which is not in the satellite image"
 
 
+def test_tools_import_aggregator_modules_through_the_package():
+    """The measuring tools run as /app/tools/… in the aggregator image, where
+    the modules are only reachable as aggregator.geolocate and so on."""
+    agg = _modules(AGGREGATOR) - {"__init__"} - set(sys.stdlib_module_names)
+    tools = os.path.join(ROOT, "tools")
+    for name in sorted(f for f in os.listdir(tools) if f.endswith(".py")):
+        bad = _top_level_imports(os.path.join(tools, name)) & agg
+        assert not bad, f"tools/{name}: use from aggregator import {bad}"
+
+
 def test_aggregator_imports_its_own_modules_relatively():
     """`import geolocate` would work in the repo (pytest's path) but not in
     /app/aggregator: modules of the package are imported with `from . import`."""

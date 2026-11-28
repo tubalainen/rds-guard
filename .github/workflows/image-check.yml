@@ -59,12 +59,11 @@ jobs:
           load: true
           push: false
           tags: image-check:${{ matrix.name }}
-          # The published builds' cache (master) first, so the Whisper model
-          # stage is not rebuilt for every pull request
-          cache-from: |
-            type=gha,scope=${{ matrix.publish }}
-            type=gha,scope=image-check-${{ matrix.name }}
-          cache-to: type=gha,mode=max,scope=image-check-${{ matrix.name }}
+          # Reads the published builds' cache (master), so the Whisper model
+          # stage is not rebuilt for every pull request. Writes nothing: a
+          # cache per pull request would crowd the publish cache out of the
+          # 10 GB Actions limit.
+          cache-from: type=gha,scope=${{ matrix.publish }}
 
       - name: Import every module inside the image
         env:
