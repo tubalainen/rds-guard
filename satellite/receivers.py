@@ -290,8 +290,8 @@ _HEAD = """\
 #
 # Serial numbers: the satellite's log lists the receivers it finds, or
 #   docker compose exec rds-guard python3 -m dongles
-# Frequencies: your local P4 station, e.g. 103.5M (README: "P4 regional
-# frequencies"). Up to 4 stations within 2 MHz on one receiver.
+# Frequencies: your local P4 station, e.g. 103.5M (README: "P4:s
+# frekvenser"). Up to 4 stations within 2 MHz on one receiver.
 
 receivers:
 """

@@ -1,253 +1,258 @@
 # RDS Guard Aggregator
 
-Collects traffic announcements and emergency broadcasts from several
-[RDS Guard](../README.md) installations, called **satellites**, run by friends
-at different places, each with its own RTL-SDR and local P4 station.
+Aggregatorn tar emot trafikmeddelanden och VMA från en eller flera
+[RDS Guard](../README.md)-satelliter, transkriberar ljudet, placerar
+meddelandena på en karta, skickar push och MQTT, och har webbgränssnittet.
+Satelliterna kan stå hos dig eller hos vänner på andra orter, var och en
+med sin egen RTL-SDR och sin lokala P4-station.
 
-![RDS Guard architecture: satellites send events and audio over HTTPS through your reverse proxy to the aggregator's ingest API, which stores them, transcribes the audio and publishes MQTT alerts](../docs/architecture/rds-guard.architecture.svg)
+![RDS Guards arkitektur: satelliter skickar händelser och ljud över HTTPS genom din reverse proxy till aggregatorns ingest-API, som sparar dem, transkriberar ljudet och publicerar MQTT-larm](../docs/architecture/rds-guard.architecture.svg)
 
-The diagram shows one satellite; any number can report to the same
-aggregator. An [interactive version](../docs/architecture/README.md) links
-each component to its source code.
+Diagrammet visar en satellit; hur många som helst kan rapportera till samma
+aggregator. En [interaktiv version](../docs/architecture/README.md) länkar
+varje komponent till dess källkod.
 
-Satellites send raw data only: event metadata (station, RadioText,
-timestamps), the recorded audio (OGG/Opus) and a status heartbeat. The
-aggregator transcribes the audio itself. Satellite owners keep their own
-local events, transcriptions, web UI and MQTT. The protocol is in
+Satelliterna skickar bara rådata: händelsens metadata (station,
+RadioText, tider), det inspelade ljudet (OGG/Opus) och en statusrapport.
+Satelliterna har inget eget webbgränssnitt, ingen transkription och ingen
+MQTT: allt sådant gör aggregatorn. Protokollet finns i
 [docs/uplink-protocol.md](../docs/uplink-protocol.md).
 
-## What it does
+## Vad den gör
 
-- Receives events, audio and status from any number of satellites, each
-  with its own token that can be revoked at any time. A new satellite asks
-  to join and you approve it (or a shared `JOIN_KEY` approves it)
-- One broadcast heard by several satellites is **one event**: transcribed
-  once (the longest recording), alerted and pushed once, with every node
-  that heard it and each one's own recording
-- Transcribes all audio centrally with ElevenLabs Scribe, falling back to the bundled Swedish KB-Whisper model (or a remote Whisper server)
-- Web UI on your LAN, the same as on the satellites (in Swedish): an
-  archive calendar over all stations, search in transcriptions filtered by
-  station and node, and a password-protected **Admin** page with the push
-  rules and **Noder** (online/offline, station, decode rate, version, queue,
-  clock offset)
-- Publishes one MQTT alert per event, with the transcription, for all
-  stations to one broker (Home Assistant etc.)
-- Push notifications by rules (`rds-aggregator/notify/<rule>`), which can
-  also be limited to certain nodes; see the main README's
-  [Push notifications](../README.md#push-notifications)
-- A map (**Karta**) of the incidents all nodes' messages mentioned in the
-  last 12 hours, with how certain each place is and which direction is
-  affected; see the main README's [Map](../README.md#map)
-- Read API for other programs
-- Keeps 90 days of events by default
+- Tar emot händelser, ljud och status från valfritt antal satelliter,
+  var och en med sin egen token som kan återkallas när som helst. En ny
+  satellit ber om att få ansluta och du godkänner den (eller så godkänner
+  en gemensam `JOIN_KEY` den direkt).
+- En sändning som hörs av flera satelliter blir **en händelse**:
+  transkriberad en gång (den längsta inspelningen), larmad och pushad en
+  gång, med varje nod som hörde den och var och ens egen inspelning.
+- Transkriberar allt ljud centralt med ElevenLabs Scribe, med den svenska
+  KB-Whisper-modellen som följer med som reserv (eller en Whisper-server
+  någon annanstans).
+- Webbgränssnittet på ditt LAN (på svenska): arkiv, sökning, karta och ett
+  lösenordsskyddat **Admin** med pushregler, karta, noder och stationer
+  (se [Webbgränssnittet](../docs/webbgranssnitt.md)).
+- Ett MQTT-larm per händelse, med transkriptionen, och pushnotiser enligt
+  regler, som också kan begränsas till vissa noder (se
+  [Push och MQTT](../docs/push-och-mqtt.md)).
+- En karta över incidenterna alla noders meddelanden nämnt, med hur säker
+  varje plats är och vilken riktning som påverkas (se
+  [Kartan](../docs/karta.md)).
+- Ett läs-API för andra program.
+- Sparar 90 dagars händelser som standard.
 
-## On the same host as your satellite
+## På samma dator som din satellit
 
-For one receiver at home you do not need this folder: the repository's main
-`docker-compose.yml` runs the satellite and the aggregator together, without
-a reverse proxy, and can import the satellite's history. See the main
-README's [Quick start](../README.md#quick-start). The steps below are for an
-aggregator on its own host that friends' satellites report to over the
-internet.
+För en mottagare hemma behöver du inte den här mappen: repots
+`docker-compose.yml` kör satelliten och aggregatorn tillsammans, utan
+reverse proxy. Se [Kom igång](../README.md#kom-igång) i huvud-README:n.
+Stegen nedan gäller en aggregator på en egen dator som vänners satelliter
+rapporterar till över internet.
 
-## Quick start
-
-You need a Linux host with Docker, and a way to publish one port over HTTPS:
-a reverse proxy you already run (Nginx Proxy Manager, Caddy, Traefik …) or a
-Cloudflare Tunnel.
-
-1. Get the two files you need. There is no need to clone the repository:
-   `docker-compose.yml` uses the ready-made image
-   `ghcr.io/tubalainen/rds-guard-aggregator:latest`, which Docker pulls for
-   you.
-
-```bash
-mkdir rds-guard-aggregator && cd rds-guard-aggregator
-curl -fsSLo docker-compose.yml https://raw.githubusercontent.com/tubalainen/rds-guard/master/aggregator/docker-compose.yml
-curl -fsSLo .env https://raw.githubusercontent.com/tubalainen/rds-guard/master/aggregator/.env.example
-```
-
-2. Edit `.env`. These are the settings to look at; the rest have working
-   defaults (see [Configuration](#configuration)):
-
-   | Setting | Value |
-   |---|---|
-   | `PUBLIC_URL` | The address satellites will use, e.g. `https://rds.example.com`. It must start with `https://`: satellites do not follow redirects |
-   | `ELEVENLABS_API_KEY` | Your ElevenLabs key. Empty = all audio is transcribed locally |
-   | `MQTT_ENABLED`, `MQTT_HOST` … | Only if you want alerts on MQTT (Home Assistant etc.) |
-
-3. Pull the image and start it. This is a single container:
-
-```bash
-docker compose pull
-docker compose up -d
-```
-
-4. Put the ingest API, port **8081**, on the internet (see
-   [Publishing the ingest API](#publishing-the-ingest-api)) and
-   [check that it works](#check-that-it-works).
-
-5. Set `ADMIN_PASSWORD` in `.env`. Open the web UI at **http://your-host:8080**,
-   log in under **Admin**, go to **Noder**, add a node
-   per friend, and send them the three lines that are shown (see
-   [Adding a satellite](#adding-a-satellite)).
-
-Database, audio and downloaded models are stored in the `aggregator-data`
-folder next to `docker-compose.yml`.
-
-To update later, run `docker compose pull && docker compose up -d` in the
-same folder. Your `.env` and `aggregator-data` are kept.
-
-Only if you want to build the image yourself instead of pulling it, you need
-the whole repository, because the build uses files outside this folder:
-`git clone https://github.com/tubalainen/rds-guard.git`, then in
-`rds-guard/aggregator` copy `.env.example` to `.env`, uncomment `build:` in
-`docker-compose.yml` and run `docker compose up -d --build`.
-
-## Publishing the ingest API
-
-The aggregator listens on two ports, both plain HTTP:
-
-| Port | What | Reachable from |
+| Var satelliten står | Dess adress till aggregatorn | Hur den godkänns |
 |---|---|---|
-| `8081` | Ingest API for satellites. Serves `/api/v1/ingest/*` and nothing else; every request needs a node token | The internet, through HTTPS |
-| `8080` | Web UI and read API **without login**; push rules and node admin behind `ADMIN_PASSWORD` | Your LAN only |
+| Samma dator (`docker-compose.yml`) | `http://aggregator:8081` på compose-nätverket (sätts åt dig) | Den gemensamma `JOIN_KEY` i `.env`, direkt |
+| En annan dator på ditt LAN | `http://<aggregatorns IP>:8081` (i den gemensamma `docker-compose.yml`: avkommentera port 8081) | I **Admin → Noder** (eller `JOIN_KEY`) |
+| Över internet | `https://rds.example.com`, via reverse proxy eller tunnel | I **Admin → Noder** |
 
-Point your proxy or tunnel at port **8081** and never at 8080. No extra
-filter is needed in front: the web UI and the admin API do not exist on port
-8081.
+## Kom igång
 
-### Option A: a reverse proxy you already run
+Du behöver en Linuxdator med Docker och ett sätt att publicera en port över
+HTTPS: en reverse proxy du redan kör (Nginx Proxy Manager, Caddy, Traefik
+…) eller en Cloudflare Tunnel.
 
-Any proxy that terminates HTTPS and forwards to `http://<docker-host>:8081`
-works. The steps below are for **Nginx Proxy Manager** with the domain on
-Cloudflare; `rds.example.com` stands for your own hostname.
+1. Hämta de två filerna. Du behöver inte klona repot: `docker-compose.yml`
+   använder den färdiga imagen
+   `ghcr.io/tubalainen/rds-guard-aggregator:latest`.
 
-**1. Nginx Proxy Manager:** add a **Proxy Host**.
+   ```bash
+   mkdir rds-guard-aggregator && cd rds-guard-aggregator
+   curl -fsSLo docker-compose.yml https://raw.githubusercontent.com/tubalainen/rds-guard/master/aggregator/docker-compose.yml
+   curl -fsSLo .env https://raw.githubusercontent.com/tubalainen/rds-guard/master/aggregator/.env.example
+   ```
 
-| Tab | Field | Value |
+2. Fyll i `.env`. Det här är inställningarna att titta på; resten har
+   fungerande standardvärden (se [Inställningar](#inställningar)):
+
+   | Inställning | Värde |
+   |---|---|
+   | `ADMIN_PASSWORD` | Lösenordet till Admin. Tomt = Admin är avstängt |
+   | `PUBLIC_URL` | Adressen satelliterna ska använda, t.ex. `https://rds.example.com`. Den måste börja med `https://`: satelliter följer inte omdirigeringar |
+   | `ELEVENLABS_API_KEY` | Din ElevenLabs-nyckel. Tom = allt ljud transkriberas lokalt |
+   | `MQTT_ENABLED`, `MQTT_HOST` … | Bara om du vill ha larm på MQTT (Home Assistant m.fl.) |
+
+3. Hämta imagen och starta. Det är en enda container:
+
+   ```bash
+   docker compose pull
+   docker compose up -d
+   ```
+
+4. Lägg ingest-API:t, port **8081**, på internet (se
+   [Publicera ingest-API:t](#publicera-ingest-apit)) och
+   [kontrollera att det fungerar](#kontrollera-att-det-fungerar).
+
+5. Öppna webbgränssnittet på **http://din-dator:8080**, logga in under
+   **Admin** och skicka adressen till dina vänner (se
+   [Lägga till en satellit](#lägga-till-en-satellit)).
+
+Databas, ljud och nedladdade modeller sparas i mappen `aggregator-data`
+bredvid `docker-compose.yml`.
+
+Uppdatera senare med `docker compose pull && docker compose up -d` i samma
+mapp. `.env` och `aggregator-data` behålls.
+
+Vill du bygga imagen själv i stället behöver du hela repot, eftersom bygget
+använder filer utanför den här mappen:
+`git clone https://github.com/tubalainen/rds-guard.git`, sedan i
+`rds-guard/aggregator`: kopiera `.env.example` till `.env`, avkommentera
+`build:` i `docker-compose.yml` och kör `docker compose up -d --build`.
+
+## Publicera ingest-API:t
+
+Aggregatorn lyssnar på två portar, båda vanlig HTTP:
+
+| Port | Vad | Nås från |
+|---|---|---|
+| `8081` | Ingest-API för satelliter. Svarar bara på `/api/v1/ingest/*`; varje anrop kräver en nodtoken | Internet, via HTTPS |
+| `8080` | Webbgränssnitt och läs-API **utan inloggning**; pushregler och noder bakom `ADMIN_PASSWORD` | Bara ditt LAN |
+
+Peka din proxy eller tunnel mot port **8081** och aldrig mot 8080. Inget
+extra filter behövs framför: webbgränssnittet och admin-API:t finns inte på
+port 8081.
+
+### Alternativ A: en reverse proxy du redan kör
+
+Varje proxy som avslutar HTTPS och skickar vidare till
+`http://<docker-dator>:8081` fungerar. Stegen nedan gäller **Nginx Proxy
+Manager** med domänen hos Cloudflare; `rds.example.com` står för ditt eget
+värdnamn.
+
+**1. Nginx Proxy Manager:** lägg till en **Proxy Host**.
+
+| Flik | Fält | Värde |
 |---|---|---|
 | Details | Domain Names | `rds.example.com` |
 | Details | Scheme | `http` |
-| Details | Forward Hostname / IP | The LAN address of the Docker host, e.g. `192.168.1.50` |
-| Details | Forward Port | `8081` (never `8080`: that is the web UI, which has no login) |
-| Details | Cache Assets, Block Common Exploits, Websockets Support | Off; none of them is needed |
-| SSL | SSL Certificate | A certificate for `rds.example.com`, issued the same way as for your other proxy hosts (Let's Encrypt, or a Cloudflare origin certificate) |
-| SSL | Force SSL | On |
-| SSL | HTTP/2 Support | Optional |
+| Details | Forward Hostname / IP | Docker-datorns LAN-adress, t.ex. `192.168.1.50` |
+| Details | Forward Port | `8081` (aldrig `8080`: det är webbgränssnittet, som saknar inloggning) |
+| Details | Cache Assets, Block Common Exploits, Websockets Support | Av; inget av dem behövs |
+| SSL | SSL Certificate | Ett certifikat för `rds.example.com`, utfärdat som för dina andra proxy hosts (Let's Encrypt eller ett Cloudflare origin-certifikat) |
+| SSL | Force SSL | På |
+| SSL | HTTP/2 Support | Valfritt |
 
-No custom locations and no advanced configuration are needed.
+Inga custom locations och ingen avancerad konfiguration behövs.
 
-If Nginx Proxy Manager runs in Docker on the same host, the forward address
-is the host's LAN address, not `127.0.0.1`. Or put both containers on one
-Docker network and forward to `rds-guard-aggregator:8081`.
+Kör Nginx Proxy Manager i Docker på samma dator är forward-adressen
+datorns LAN-adress, inte `127.0.0.1`. Eller lägg båda containrarna i samma
+Docker-nätverk och skicka till `rds-guard-aggregator:8081`.
 
 **2. Cloudflare:**
 
-| Where | Setting |
+| Var | Inställning |
 |---|---|
-| DNS | An `A` or `CNAME` record for `rds` that points to the same address as your other Nginx Proxy Manager hosts, set to **Proxied** |
-| SSL/TLS | Encryption mode **Full (strict)** |
-| Bots | If satellites get an HTTP 403 from Cloudflare, see [Bot protection](#bot-protection) |
-| Rate limiting | Optional, see [Rate limiting](#rate-limiting) |
+| DNS | En `A`- eller `CNAME`-post för `rds` som pekar dit dina andra Nginx Proxy Manager-värdar pekar, satt till **Proxied** |
+| SSL/TLS | Krypteringsläge **Full (strict)** |
+| Bots | Får satelliterna HTTP 403 från Cloudflare, se [Bot-skydd](#bot-skydd) |
+| Rate limiting | Valfritt, se [Begränsa anrop](#begränsa-anrop) |
 
-Nothing else is needed: no page rules, no cache settings and no tunnel.
+Inget mer behövs: inga page rules, inga cache-inställningar och ingen
+tunnel.
 
-On a server with a public address, port 8081 would also be reachable
-directly, without HTTPS. Close it in the firewall, or set `INGEST_API_BIND`
-in `.env` to an address only your proxy can reach.
+På en server med publik adress skulle port 8081 också nås direkt, utan
+HTTPS. Stäng den i brandväggen, eller sätt `INGEST_API_BIND` i `.env` till
+en adress som bara din proxy når.
 
-### Option B: Cloudflare Tunnel
+### Alternativ B: Cloudflare Tunnel
 
-No open ports on your router, and no public IP address needed.
+Inga öppna portar i routern och ingen publik IP-adress behövs.
 
-1. In the Cloudflare dashboard: **Zero Trust → Networks → Tunnels → Create
-   a tunnel**, type *Cloudflared*, and copy the tunnel token.
-2. Add a **public hostname** to the tunnel:
-   - Hostname: e.g. `rds.example.com`
-   - Path: `api/v1/ingest/*` (optional)
+1. I Cloudflares dashboard: **Zero Trust → Networks → Tunnels → Create a
+   tunnel**, typen *Cloudflared*, och kopiera tunnelns token.
+2. Lägg till ett **public hostname** på tunneln:
+   - Hostname: t.ex. `rds.example.com`
+   - Path: `api/v1/ingest/*` (valfritt)
    - Service: `HTTP`, URL `aggregator:8081`
-3. Run `cloudflared`. If you do not run one already, add it to
-   `docker-compose.yml` under `services:` and put
-   `CLOUDFLARE_TUNNEL_TOKEN=...` in `.env`:
+3. Kör `cloudflared`. Kör du inte redan en, lägg till den i
+   `docker-compose.yml` under `services:` och lägg
+   `CLOUDFLARE_TUNNEL_TOKEN=...` i `.env`:
 
-```yaml
-  cloudflared:
-    image: cloudflare/cloudflared:latest
-    restart: unless-stopped
-    command: tunnel --no-autoupdate run
-    environment:
-      - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN}
-```
+   ```yaml
+     cloudflared:
+       image: cloudflare/cloudflared:latest
+       restart: unless-stopped
+       command: tunnel --no-autoupdate run
+       environment:
+         - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN}
+   ```
 
-### Check that it works
+### Kontrollera att det fungerar
 
-From any computer on the internet:
+Från valfri dator på internet:
 
 ```bash
 curl -i https://rds.example.com/api/v1/ingest/heartbeat
 ```
 
-The right answer is **HTTP 426** with the header `X-RDS-Guard-Protocol: 2`
-and the body `{"error": "unsupported_protocol", …}`. It means the request
-went all the way to the ingest port, which refused it because `curl` is not
-a satellite.
+Rätt svar är **HTTP 426** med headern `X-RDS-Guard-Protocol: 2` och
+kroppen `{"error": "unsupported_protocol", …}`. Det betyder att anropet
+nådde hela vägen till ingest-porten, som vägrade eftersom `curl` inte är en
+satellit.
 
-| Answer | Meaning |
+| Svar | Betydelse |
 |---|---|
-| 426 with `X-RDS-Guard-Protocol: 2` | Everything is connected |
-| 404 without that header, and `https://rds.example.com/` shows the web UI | The proxy forwards to port 8080. Change it to `8081` right away: the web UI has no login |
-| 502 or 504 | The proxy cannot reach the aggregator: check the forward address and port, and that the container runs (`docker compose ps`) |
-| 403 from Cloudflare | See [Bot protection](#bot-protection) |
-| 521, 525 or 526 from Cloudflare | Cloudflare cannot reach the proxy over HTTPS: check the DNS record, that port 443 reaches the proxy, and its certificate |
+| 426 med `X-RDS-Guard-Protocol: 2` | Allt är anslutet |
+| 404 utan den headern, och `https://rds.example.com/` visar webbgränssnittet | Proxyn skickar till port 8080. Ändra till `8081` direkt: webbgränssnittet saknar inloggning |
+| 502 eller 504 | Proxyn når inte aggregatorn: kontrollera forward-adress och port, och att containern kör (`docker compose ps`) |
+| 403 från Cloudflare | Se [Bot-skydd](#bot-skydd) |
+| 521, 525 eller 526 från Cloudflare | Cloudflare når inte proxyn över HTTPS: kontrollera DNS-posten, att port 443 når proxyn, och dess certifikat |
 
-Then add a node under **Admin → Noder** in the web UI (see
-[Adding a satellite](#adding-a-satellite)). When its owner has started the
-satellite, the node turns green within a minute.
+Lägg sedan till en satellit (se [Lägga till en satellit](#lägga-till-en-satellit)).
+När dess ägare startat satelliten blir noden grön inom en minut.
 
-### Rate limiting
+### Begränsa anrop
 
-The aggregator limits requests per node (`INGEST_RATE_PER_MIN`). Requests
-without a valid token are refused right away, but not limited per client
-address. To cap those too, add a rate limiting rule for
-`/api/v1/ingest/` in Cloudflare or in your reverse proxy.
+Aggregatorn begränsar anrop per nod (`INGEST_RATE_PER_MIN`). Anrop utan
+giltig token avvisas direkt, men begränsas inte per klientadress. Vill du
+sätta tak även för dem, lägg en rate limiting-regel för `/api/v1/ingest/`
+i Cloudflare eller i din reverse proxy.
 
-### Bot protection
+### Bot-skydd
 
-Satellites are programs, not browsers. If a satellite shows `uplink
-offline` with an HTTP 403 from Cloudflare in its log, Cloudflare's bot
-protection is blocking it. Turn off **Bot Fight Mode** for the zone, or, on
-plans that support it, add a WAF rule that skips bot checks for URI paths
-starting with `/api/v1/ingest/`. Satellites never discard data because of
-such answers; they keep it queued and retry.
+Satelliter är program, inte webbläsare. Visar en satellit `uplink offline`
+med HTTP 403 från Cloudflare i loggen blockerar Cloudflares bot-skydd den.
+Stäng av **Bot Fight Mode** för zonen, eller, på planer som stöder det,
+lägg till en WAF-regel som hoppar över bot-kontroller för sökvägar som
+börjar med `/api/v1/ingest/`. Satelliter slänger aldrig data på grund av
+sådana svar; de behåller den i kön och försöker igen.
 
-## Adding a satellite
+## Lägga till en satellit
 
-A satellite only needs this aggregator's address. It asks to join, and you
-approve it:
+En satellit behöver bara aggregatorns adress. Den ber om att få ansluta,
+och du godkänner:
 
-1. Send your friend the address (`PUBLIC_URL`) and a link to
-   [A satellite on another machine](../README.md#a-satellite-on-another-machine) in the main README.
-   In short, they add to their `.env`:
+1. Skicka din vän adressen (`PUBLIC_URL`) och en länk till
+   [En satellit på en annan dator](../docs/satelliter.md#en-satellit-på-en-annan-dator).
+   Kortfattat lägger de till i sin `.env`:
 
-```bash
-AGGREGATOR_URL=https://rds.example.com
-NODE_NAME=Kalle, Karlstad
-NODE_LOCATION=Karlstad, Värmlands län
-```
+   ```bash
+   AGGREGATOR_URL=https://rds.example.com
+   NODE_NAME=Kalle, Karlstad
+   NODE_LOCATION=Karlstad, Värmlands län
+   ```
 
-2. When their satellite starts, it shows up under **Admin → Noder → Väntar
-   på godkännande**, with its stations, suggested place and a code like
-   `K7Q-3PD`. Their log shows the same code: compare them, then
-   **Godkänn** (choose the name and place) or **Avvisa**. **Ersätt
-   befintlig nod** gives an existing node the new satellite's token and keeps
-   its history (for example after they reinstalled).
+2. När satelliten startar dyker den upp under **Admin → Noder → Väntar på
+   godkännande**, med sina stationer, föreslagen plats och en kod som
+   `K7Q-3PD`. Deras logg visar samma kod: jämför dem, och välj sedan
+   **Godkänn** (välj namn och plats) eller **Avvisa**. **Ersätt befintlig
+   nod** ger en befintlig nod den nya satellitens token och behåller dess
+   historik (t.ex. efter en ominstallation).
 
-3. Within a minute the node turns green. Until you approve it, the satellite
-   records as usual and queues everything for up to `UPLINK_MAX_AGE_HOURS`
-   (7 days).
+3. Inom en minut blir noden grön. Tills du godkänner spelar satelliten in
+   som vanligt och köar allt i upp till `UPLINK_MAX_AGE_HOURS` (7 dagar).
 
-**From the command line** (also when Admin is off, `ADMIN_PASSWORD` empty):
+**Från kommandoraden** (även när Admin är avstängt, `ADMIN_PASSWORD` tomt):
 
 ```bash
 docker compose exec aggregator python3 -m aggregator.nodes pending
@@ -257,231 +262,244 @@ docker compose exec aggregator python3 -m aggregator.nodes pending
 docker compose exec aggregator python3 -m aggregator.nodes approve K7Q-3PD --name "Kalle" --location "Karlstad, Värmlands län"
 ```
 
-`reject K7Q-3PD` rejects one. A request that is not repeated for 24 hours
-is forgotten.
+`reject K7Q-3PD` avvisar en. En förfrågan som inte upprepas på 24 timmar
+glöms bort.
 
-**`JOIN_KEY`:** a satellite that sends the same secret as this
-aggregator's `JOIN_KEY` is approved at once. Use it for your own satellites
-(the main `docker-compose.yml` shares one `.env`); do not give it to people
-you would not approve anyway.
+**`JOIN_KEY`:** en satellit som skickar samma hemlighet som aggregatorns
+`JOIN_KEY` godkänns direkt. Använd den för dina egna satelliter (huvudrepots
+`docker-compose.yml` delar en `.env`); ge den inte till någon du inte ändå
+skulle godkänna.
 
-**A token instead:** *Admin → Noder → Lägg till nod* (or `nodes add
-"Kalle, Karlstad"`) still makes a node with a token, shown once, for
-`UPLINK_TOKEN` on the satellite. Other commands: `list`, `rotate`,
-`disable`, `enable`, `remove`. Only a hash of each token is stored.
+**En token i stället:** *Admin → Noder → Lägg till nod* (eller `nodes add
+"Kalle, Karlstad"`) skapar en nod med en token, som visas en gång, för
+`UPLINK_TOKEN` på satelliten. Andra kommandon: `list`, `rotate`,
+`disable`, `enable`, `remove`. Bara en hash av varje token sparas.
 
-`NODE_LOCATION` ("Ort, Län") is how the aggregator knows where a node's
-messages are from; without it they are not placed on the map. You can set or
-correct it yourself under **Admin → Noder → Ändra plats**; that place wins
-over the one the node suggests.
+`NODE_LOCATION` ("Ort, Län") är hur aggregatorn vet var en nods meddelanden
+kommer ifrån; utan den placeras de inte på kartan. Du kan
+sätta eller rätta platsen själv under **Admin → Noder → Ändra plats**; den
+vinner över den plats noden föreslår.
 
-## One broadcast, several satellites
+## En sändning, flera satelliter
 
-When several satellites (or receivers) hear the same broadcast, each sends
-its own reception, and the aggregator folds them into one event: the same
-type and PI, starting within `MATCH_WINDOW_SEC` (30 s) of it or while it is
-going on, on the aggregator's clock (each node's clock offset is applied).
+När flera satelliter (eller mottagare) hör samma sändning skickar var och
+en sin egen mottagning, och aggregatorn slår ihop dem till en händelse:
+samma typ och PI, med start inom `MATCH_WINDOW_SEC` (30 s) eller medan den
+pågår, på aggregatorns klocka (varje nods klockavvikelse räknas in).
 
-- **One transcription:** once every reception has sent its recording, or
-  `BEST_AUDIO_WAIT_SEC` (10 s) after the first, the longest is transcribed.
-  With one reception there is no wait. Each node's recording can be played
-  in the event's view (*Hörd av*).
-- **One alert and one push.** `node` in the alert is the node whose
-  recording was transcribed, and `nodes` lists every node that heard it.
-  Push rules limited to a node, and the search's node filter, match every
-  broadcast that node heard.
-- **No hanging broadcasts:** it ends when all receptions have ended, or
-  `BROADCAST_END_GRACE_SEC` (120 s) after one did, if another node went
-  silent.
-- Removing a node keeps the broadcasts other nodes heard too.
+- **En transkription:** när varje mottagning skickat sin inspelning,
+  eller `BEST_AUDIO_WAIT_SEC` (10 s) efter den första, transkriberas den
+  längsta. Med en mottagning väntar den inte. Varje nods inspelning kan
+  spelas upp i händelsens vy (*Hörd av*).
+- **Ett larm och en push.** `node` i larmet är noden vars inspelning
+  transkriberades, och `nodes` listar varje nod som hörde den. Pushregler
+  begränsade till en nod, och sökningens nodfilter, matchar varje sändning
+  den noden hörde.
+- **Inga sändningar som hänger kvar:** den slutar när alla mottagningar
+  slutat, eller `BROADCAST_END_GRACE_SEC` (120 s) efter att en gjorde det,
+  om en annan nod tystnat.
+- Tas en nod bort behålls de sändningar som andra noder också hörde.
 
-## Configuration
+## Inställningar
 
-All settings are in `.env`; see [.env.example](.env.example).
+Alla inställningar finns i `.env`; se [.env.example](.env.example). I den
+gemensamma `.env` (repots `docker-compose.yml`) har några ett
+`AGGREGATOR_`-namn: `AGGREGATOR_UI_PORT` och `AGGREGATOR_UI_BIND` i stället
+för `WEB_UI_PORT`/`WEB_UI_BIND`, `AGGREGATOR_WEB_UI_URL` för `WEB_UI_URL`,
+`AGGREGATOR_RETENTION_DAYS` för `EVENT_RETENTION_DAYS`, och
+`AGGREGATOR_MQTT_TOPIC_PREFIX`, som går före `MQTT_TOPIC_PREFIX`.
 
-| Variable | Default | Description |
+| Variabel | Standard | Beskrivning |
 |---|---|---|
-| `PUBLIC_URL` | | Address satellites use; shown in their setup lines |
-| `WEB_UI_URL` | | Address of the web UI on your network. When set, push messages link to the event |
-| `NOTIFY_TIMEZONE` | `Europe/Stockholm` | Time zone for the days and times in push rules |
-| `ADMIN_PASSWORD` | *(empty)* | Password for the **Admin** page (push rules). Empty switches Admin off and the rules cannot be changed |
-| `WEB_UI_BIND` / `WEB_UI_PORT` | `0.0.0.0` / `8080` | Where the web UI is published on the host. Use `127.0.0.1` on a server with a public address |
-| `INGEST_API_BIND` / `INGEST_API_PORT` | `0.0.0.0` / `8081` | Where the ingest API is published on the host: the address and port your reverse proxy forwards to |
-| `PUID` / `PGID` | `10001` / `10001` | User and group that own the files in `aggregator-data` and that the server runs as |
-| `EVENT_RETENTION_DAYS` | `90` | Delete events and audio older than this |
-| `TRANSCRIPTION_ENGINE` | `elevenlabs` | `elevenlabs` (local fallback; runs as `local` without `ELEVENLABS_API_KEY`), `local`, `remote` or `none` (same as on the satellite) |
-| `TRANSCRIPTION_LANGUAGE` | `sv` | Whisper language |
-| `TRANSCRIPTION_MODEL` | *(auto)* | Local model; empty = bundled KB-Whisper small (strict) for Swedish, else `small` |
-| `TRANSCRIPTION_PROMPT` | | Optional vocabulary hint for Whisper (place names, road numbers) |
-| `TRANSCRIPTION_BEAM_SIZE` | `5` | Beam width; `1` is faster on CPU |
-| `TRANSCRIPTION_CPU_THREADS` | `0` | CPU threads, `0` = automatic |
-| `ELEVENLABS_API_KEY` / `ELEVENLABS_MODEL` / `ELEVENLABS_KEYTERMS` | / `scribe_v3` / | ElevenLabs Scribe settings for `elevenlabs` (see the main README) |
-| `TRANSCRIPTION_FALLBACK` | `local` | On ElevenLabs errors: `local` or `none` |
-| `GEO_ENGINE` | `claude` | Map engine: `claude` (rules as fallback; runs as `rules` without a key), `rules` (local, free) or `none` |
-| `ANTHROPIC_API_KEY` | | Claude API key for the map engine |
-| `CLAUDE_MODEL` | `claude-haiku-5-5` | Claude model |
-| `TRANSCRIPTION_PLACE_NAMES` | `true` | Give the transcriber the node's local place names (ElevenLabs keyterms, about 20 % more per clip; Whisper prompt) |
-| `TRAFIKVERKET_API_KEY` | | Optional, free key for Trafikverket's open API, used around every node that reports a location: exact places, a timeline and push updates for the incidents the radio speaks of, and a map layer for the rest (as on the satellite, see its README) |
-| `TRAFIKVERKET_RADIUS_KM`, `TRAFIKVERKET_POLL_SEC` | `150`, `60` | Distance around each node, seconds between calls |
-| `TRANSCRIPTION_DEVICE` | `cpu` | `cpu` or `cuda` |
-| `WHISPER_REMOTE_URL` | | Remote ASR server for `remote` |
-| `MQTT_ENABLED` | `false` | Publish to MQTT |
+| `PUBLIC_URL` | | Adressen satelliterna använder; visas i deras inställningsrader |
+| `WEB_UI_URL` | | Webbgränssnittets adress på ditt nätverk. När den är satt länkar pushmeddelanden till händelsen |
+| `NOTIFY_TIMEZONE` | `Europe/Stockholm` | Tidszon för dagar och tider i pushregler |
+| `ADMIN_PASSWORD` | *(tom)* | Lösenord till **Admin**. Tomt stänger av Admin, och reglerna kan inte ändras |
+| `WEB_UI_BIND` / `WEB_UI_PORT` | `0.0.0.0` / `8080` | Var webbgränssnittet publiceras på datorn. Använd `127.0.0.1` på en server med publik adress |
+| `INGEST_API_BIND` / `INGEST_API_PORT` | `0.0.0.0` / `8081` | Var ingest-API:t publiceras på datorn: adressen och porten din reverse proxy skickar till |
+| `PUID` / `PGID` | `10001` / `10001` | Användare och grupp som äger filerna i `aggregator-data` och som servern kör som |
+| `EVENT_RETENTION_DAYS` | `90` | Radera händelser och ljud äldre än så |
+| `TRANSCRIPTION_ENGINE` | `elevenlabs` | `elevenlabs` (lokal reserv; kör som `local` utan `ELEVENLABS_API_KEY`), `local`, `remote` eller `none` |
+| `TRANSCRIPTION_LANGUAGE` | `sv` | Whispers språk |
+| `TRANSCRIPTION_MODEL` | *(auto)* | Lokal modell; tom = medföljande KB-Whisper small (strict) för svenska, annars `small` |
+| `TRANSCRIPTION_PROMPT` | | Valfri ordlista till Whisper (ortnamn, vägnummer) |
+| `TRANSCRIPTION_BEAM_SIZE` | `5` | Beam-bredd; `1` går fortare på CPU |
+| `TRANSCRIPTION_CPU_THREADS` | `0` | CPU-trådar, `0` = automatiskt |
+| `TRANSCRIPTION_DEVICE` | `cpu` | `cpu` eller `cuda` |
+| `ELEVENLABS_API_KEY` / `ELEVENLABS_MODEL` / `ELEVENLABS_KEYTERMS` | / `scribe_v3` / | ElevenLabs Scribe för `elevenlabs` |
+| `TRANSCRIPTION_FALLBACK` | `local` | Vid fel från ElevenLabs: `local` eller `none` |
+| `WHISPER_REMOTE_URL` | | ASR-server för `remote` |
+| `GEO_ENGINE` | `claude` | Kartmotor: `claude` (regler som reserv; kör som `rules` utan nyckel), `rules` (lokal, gratis) eller `none` |
+| `ANTHROPIC_API_KEY` | | Claude-nyckel till kartmotorn |
+| `CLAUDE_MODEL` | `claude-haiku-5-5` | Claude-modell |
+| `TRANSCRIPTION_PLACE_NAMES` | `true` | Ge transkriberingen nodens lokala ortnamn (ElevenLabs keyterms, ungefär 20 % mer per klipp; Whisper-prompt) |
+| `TRAFIKVERKET_API_KEY` | | Valfri, gratis nyckel till Trafikverkets öppna API, används runt varje nod med plats: exakta platser, tidslinje och push-uppdateringar för incidenter radion talat om, och ett kartlager för resten (se [Trafikverket](../docs/karta.md#trafikverket)) |
+| `TRAFIKVERKET_RADIUS_KM`, `TRAFIKVERKET_POLL_SEC` | `150`, `60` | Avstånd runt varje nod, sekunder mellan anrop |
+| `MQTT_ENABLED` | `false` | Publicera på MQTT |
 | `MQTT_HOST`, `MQTT_PORT`, `MQTT_USER`, `MQTT_PASSWORD` | | Broker |
-| `MQTT_TOPIC_PREFIX` | `rds-aggregator` | Different from the satellites' `rds`, so both can share a broker |
-| `ALERT_AUDIO_WAIT_SEC` | `90` | After an event ends, wait this long for its audio |
-| `ALERT_TRANSCRIPTION_WAIT_SEC` | `300` | After the audio arrived, wait this long for the transcription |
-| `ALERT_MAX_DELAY_MIN` | `60` | Events that ended longer ago (delivered late after an outage) are stored but not alerted |
-| `NODE_OFFLINE_SEC` | `120` | A node is offline after this long without a heartbeat |
-| `INGEST_RATE_PER_MIN` / `INGEST_BURST` | `120` / `60` | Request budget per node |
-| `JOIN_KEY` | | A satellite with the same `JOIN_KEY` is approved at once. Empty: every new satellite waits for approval |
-| `JOIN_RATE_PER_MIN` / `JOIN_MAX_PENDING` / `JOIN_PENDING_HOURS` | `12` / `20` / `24` | Join requests per address (and in total) per minute, satellites waiting at most, hours a request is kept |
-| `TRUSTED_PROXIES` | | Your reverse proxy's address(es), comma-separated: then `X-Forwarded-For` names the client for the join limit |
-| `MATCH_WINDOW_SEC` | `30` | Receptions starting this close are one broadcast (see [One broadcast, several satellites](#one-broadcast-several-satellites)) |
-| `BEST_AUDIO_WAIT_SEC` | `10` | Wait this long for more recordings of a broadcast before transcribing the longest |
-| `BROADCAST_END_GRACE_SEC` | `120` | A broadcast ends this long after one of its receptions ended |
+| `MQTT_TOPIC_PREFIX` | `rds-aggregator` | Prefix för alla ämnen (den gemensamma `.env` sätter `rds`) |
+| `ALERT_AUDIO_WAIT_SEC` | `90` | När en händelse slutat, vänta så länge på dess ljud |
+| `ALERT_TRANSCRIPTION_WAIT_SEC` | `300` | När ljudet kommit, vänta så länge på transkriptionen |
+| `ALERT_MAX_DELAY_MIN` | `60` | Händelser som slutade längre sedan (levererade sent efter ett avbrott) sparas men larmas inte |
+| `NODE_OFFLINE_SEC` | `120` | En nod räknas som offline efter så lång tid utan heartbeat |
+| `INGEST_RATE_PER_MIN` / `INGEST_BURST` | `120` / `60` | Anropsbudget per nod |
+| `JOIN_KEY` | | En satellit med samma `JOIN_KEY` godkänns direkt. Tom: varje ny satellit väntar på godkännande |
+| `JOIN_RATE_PER_MIN` / `JOIN_MAX_PENDING` / `JOIN_PENDING_HOURS` | `12` / `20` / `24` | Anslutningsförfrågningar per adress (och totalt) per minut, högst antal väntande satelliter, timmar en förfrågan sparas |
+| `TRUSTED_PROXIES` | | Din reverse proxys adress(er), kommaseparerade: då anger `X-Forwarded-For` klienten för anslutningsgränsen |
+| `MATCH_WINDOW_SEC` | `30` | Mottagningar som startar så nära varandra är en sändning (se [ovan](#en-sändning-flera-satelliter)) |
+| `BEST_AUDIO_WAIT_SEC` | `10` | Vänta så länge på fler inspelningar av en sändning innan den längsta transkriberas |
+| `BROADCAST_END_GRACE_SEC` | `120` | En sändning slutar så länge efter att en av dess mottagningar slutat |
 
-The Swedish KB-Whisper model is bundled in the image, so local transcription
-needs no download. A model you set with `TRANSCRIPTION_MODEL` is downloaded
-once into the data folder.
+Den svenska KB-Whisper-modellen följer med i imagen, så lokal
+transkription kräver ingen nedladdning. En modell du anger med
+`TRANSCRIPTION_MODEL` laddas ner en gång till datamappen.
 
-At startup the log says whether the ElevenLabs key works, and each
-transcription names the engine that served it:
-`docker compose logs aggregator | grep -i elevenlabs`. The main README's
-Transcription section lists the messages.
+I början av loggen står om ElevenLabs-nyckeln fungerar, och varje
+transkription anger motorn som gjorde den:
+`docker compose logs aggregator | grep -i elevenlabs`.
 
-## MQTT topics
+## MQTT-ämnen
 
 ```
-rds-aggregator/alert                         # One message per finished event (see below)
-rds-aggregator/notify/{topic}                # Push messages from your rules (format as on the satellite)
-rds-aggregator/trafikverket/update           # Trafikverket's update of an incident the radio spoke of
-rds-aggregator/{pi}/traffic/ta               # TA active true/false (retained)
-rds-aggregator/{pi}/{type}/transcription     # Latest transcription per station (retained)
-rds-aggregator/nodes/{node}/status           # Node online/offline (retained)
-rds-aggregator/aggregator/status             # Aggregator online/offline (retained, last will)
+rds-aggregator/alert                         # Ett meddelande per färdig händelse (se nedan)
+rds-aggregator/notify/{ämne}                 # Pushmeddelanden från dina regler
+rds-aggregator/trafikverket/update           # Trafikverkets uppdatering av en incident radion talat om
+rds-aggregator/{pi}/traffic/ta               # TA aktiv true/false (retained)
+rds-aggregator/{pi}/{typ}/transcription      # Senaste transkription per station (retained)
+rds-aggregator/nodes/{nod}/status            # Nod online/offline (retained)
+rds-aggregator/aggregator/status             # Aggregatorn online/offline (retained, last will)
 ```
 
-`alert` uses the same fields as a satellite's `rds/alert` (`event_type`,
-`state`, `station`, `frequency`, `started`, `ended`, `duration_sec`,
-`radiotext`, `audio_available`, `transcribed_text`,
-`transcription_status`, `event_id`, `timestamp`) plus `node.name` (whose
-recording was transcribed) and `nodes` (every node that heard it). It is
-published once per event, after the transcription is done or after the
-wait times above, and never twice, even across restarts.
-`{node}` is the node name in lower case, with å/ä/ö turned into a/a/o and
-other characters into `-`.
+`rds-aggregator` är `MQTT_TOPIC_PREFIX`. `alert` har fälten `event_type`
+(`traffic_announcement` eller `emergency_broadcast`), `state`, `station`,
+`frequency`, `started`, `ended`, `duration_sec`, `radiotext`,
+`audio_available`, `transcribed_text`, `transcription_status`, `event_id`,
+`timestamp`, `locations` (kartans platser), `node.name` (vars inspelning
+transkriberades) och `nodes` (varje nod som hörde den). Det publiceras en
+gång per händelse, när transkriptionen är klar eller väntetiderna ovan
+gått ut, och aldrig två gånger, även över omstarter. `{nod}` är nodens namn
+med små bokstäver, å/ä/ö som a/a/o och andra tecken som `-`. Pushformatet
+och exempel för Home Assistant finns i
+[Push och MQTT](../docs/push-och-mqtt.md).
 
-## Read API (LAN)
+## Läs-API (LAN)
 
-| Endpoint | Description |
+| Endpoint | Beskrivning |
 |---|---|
-| `GET /api/v1/events` | Events, newest first. Params: `type`, `pi`, `node`, `since`, `q` (words in RadioText/transcription), `from`/`to` (UTC start time), `active` (`1`/`0`), `limit` (≤ 200), `offset` |
-| `GET /api/v1/calendar` | Light rows for the whole retention period |
-| `GET /api/v1/events/active` | Events in progress |
-| `GET /api/v1/events/{event_uid}` | One event, with `nodes` and `receptions` (each node's start, end and recording) |
-| `GET /api/v1/audio/{event_uid}.ogg` | Audio (the transcribed recording) |
-| `GET /api/v1/audio/reception/{uid}.ogg` | One node's own recording of a broadcast |
-| `GET /api/v1/stations` | Stations seen, with the nodes that reported them |
-| `GET /api/v1/incidents` | Incidents for the map, with the nodes that heard them. Params: `hours` (default 12), `history=1` (all stored, plus how far placing the older messages has come) |
-| `POST /api/v1/incidents/backfill` | Place the messages stored before the map existed (once, in the background; JSON body `{}`). Messages from nodes without `NODE_LOCATION` wait until the node reports one |
-| `GET /api/v1/trafikverket` | Trafikverket's deviations near the nodes, with their versions. Params: `hours` (default 12), `layer=1` (only the map layer's) |
-| `GET /api/v1/nodes` | Nodes with status (needs Admin login, as do all `/api/v1/nodes*`) |
-| `GET /api/v1/status` | Aggregator status |
-| `POST /api/v1/nodes` | `{"name": "…"}` → node, token and setup lines |
-| `POST /api/v1/nodes/{id}/rotate` | New token |
-| `PATCH /api/v1/nodes/{id}` | `{"enabled": true\|false}` and/or `{"location": "Ort, Län"\|null}` |
-| `GET /api/v1/nodes/pending` | Satellites waiting to be approved |
-| `POST /api/v1/nodes/pending/{id}/approve`\|`reject` | `{"name", "location", "replace_node_id"}` (all optional) |
-| `DELETE /api/v1/nodes/{id}` | Remove node and its events |
-| `GET /api/v1/admin/session`, `POST /api/v1/admin/login`\|`logout` | Admin login (session cookie) |
-| `GET /api/v1/notify` | Push rules and the MQTT connection (needs Admin login, as do all `/api/v1/notify*`) |
-| `POST /api/v1/notify/rules`, `PUT`/`DELETE /api/v1/notify/rules/{id}` | Edit push rules |
-| `POST /api/v1/notify/preview` | Try a rule on the stored history |
-| `POST /api/v1/notify/test` | Send a test message |
-| `GET /api/v1/notify/log` | Latest push messages |
+| `GET /api/v1/events` | Händelser, nyast först. Parametrar: `type`, `pi`, `node`, `since`, `q` (ord i RadioText/transkription), `from`/`to` (starttid UTC), `active` (`1`/`0`), `limit` (≤ 200), `offset` |
+| `GET /api/v1/calendar` | Lätta rader för hela lagringsperioden |
+| `GET /api/v1/events/active` | Pågående händelser |
+| `GET /api/v1/events/{event_uid}` | En händelse, med `nodes` och `receptions` (varje nods start, slut och inspelning) |
+| `GET /api/v1/audio/{event_uid}.ogg` | Ljud (den transkriberade inspelningen) |
+| `GET /api/v1/audio/reception/{uid}.ogg` | En nods egen inspelning av en sändning |
+| `GET /api/v1/stations` | Stationer som hörts, med noderna som rapporterat dem |
+| `GET /api/v1/incidents` | Incidenter för kartan, med noderna som hört dem. Parametrar: `hours` (standard 12), `history=1` (alla sparade, plus hur långt placeringen av äldre meddelanden kommit) |
+| `POST /api/v1/incidents/backfill` | Placera meddelanden som sparades innan kartan fanns (en gång, i bakgrunden; JSON-kropp `{}`). Meddelanden från noder utan `NODE_LOCATION` väntar tills noden rapporterar en |
+| `GET /api/v1/incidents/{id}` | En incident |
+| `GET`\|`POST /api/v1/incidents/rebuild` | Om kartan kan byggas om, och bygg om den (*Bygg om kartan*; kräver Admin-inloggning) |
+| `PATCH /api/v1/station-settings` | En stations namn och område (*Admin → Stationer*; kräver Admin-inloggning) |
+| `GET /api/v1/trafikverket` | Trafikverkets avvikelser nära noderna, med deras versioner. Parametrar: `hours` (standard 12), `layer=1` (bara kartlagrets) |
+| `GET /api/v1/status` | Aggregatorns status |
+| `GET /api/v1/admin/session`, `POST /api/v1/admin/login`\|`logout` | Admin-inloggning (sessionscookie) |
+| `GET /api/v1/nodes` | Noder med status (kräver Admin-inloggning, liksom alla `/api/v1/nodes*`) |
+| `POST /api/v1/nodes` | `{"name": "…"}` → nod, token och inställningsrader |
+| `POST /api/v1/nodes/{id}/rotate` | Ny token |
+| `POST /api/v1/nodes/{id}/recalibrate` | Kalibrera om en mottagare (*Kalibrera om*), skickas med nästa heartbeat |
+| `PATCH /api/v1/nodes/{id}` | `{"enabled": true\|false}` och/eller `{"location": "Ort, Län"\|null}` |
+| `GET /api/v1/nodes/pending` | Satelliter som väntar på godkännande |
+| `POST /api/v1/nodes/pending/{id}/approve`\|`reject` | `{"name", "location", "replace_node_id"}` (alla valfria) |
+| `DELETE /api/v1/nodes/{id}` | Ta bort nod och dess händelser |
+| `GET /api/v1/notify` | Pushregler och MQTT-anslutningen (kräver Admin-inloggning, liksom alla `/api/v1/notify*`) |
+| `POST /api/v1/notify/rules`, `PUT`/`DELETE /api/v1/notify/rules/{id}` | Ändra pushregler |
+| `POST /api/v1/notify/preview` | Prova en regel mot den sparade historiken |
+| `POST /api/v1/notify/test` | Skicka ett testmeddelande |
+| `GET /api/v1/notify/log` | Senaste pushmeddelanden |
 
-Write requests must send `Content-Type: application/json` and, from a
-browser, come from the same origin.
+Skrivande anrop måste skicka `Content-Type: application/json` och, från en
+webbläsare, komma från samma origin.
 
-## Security notes
+## Säkerhet
 
-- Only port 8081 is meant for the internet, and it serves `/api/v1/ingest/*`
-  only. Every request there needs a node token, and a node can only change
-  its own events.
-- Everything a satellite sends is validated and length-limited; audio must
-  be OGG, at most 8 MiB, and is stored under a name the aggregator chooses.
-- The push rules and node admin (**Admin → Aviseringar** and **Noder**)
-  are behind a password, `ADMIN_PASSWORD`. The archive, search and read API
-  have **no login**. Keep port 8080 on your LAN.
-- The server runs as an unprivileged user. The container starts as root
-  only to make the `aggregator-data` folder writable for that user, and drops
-  root before it opens the database or listens on a port.
+- Bara port 8081 är tänkt för internet, och den svarar bara på
+  `/api/v1/ingest/*`. Varje anrop där kräver en nodtoken, och en nod kan
+  bara ändra sina egna händelser.
+- Allt en satellit skickar valideras och längdbegränsas; ljud måste vara
+  OGG, högst 8 MiB, och sparas under ett namn aggregatorn väljer.
+- Admin (pushregler, karta, noder, stationer) ligger bakom ett lösenord,
+  `ADMIN_PASSWORD`. Arkivet, sökningen och läs-API:t har **ingen
+  inloggning**. Håll port 8080 på ditt LAN.
+- Servern kör som en oprivilegierad användare. Containern startar som root
+  bara för att göra mappen `aggregator-data` skrivbar för den användaren,
+  och släpper root innan den öppnar databasen eller lyssnar på en port.
 
-## Importing a satellite's history
+## Importera en satellits historik
 
-An RDS Guard up to v0.10 (its `events.db`): its events, audio, transcriptions, map and push rules
-can be copied into the aggregator, as the events of one node:
+En RDS Guard till och med v0.10 (dess `events.db`): dess händelser, ljud,
+transkriptioner, karta och pushregler kan kopieras in i aggregatorn, som en
+nods händelser:
 
 ```bash
 docker compose exec aggregator python3 -m aggregator.import_satellite /import/events.db /import/audio --node "Kalle, Karlstad"
 ```
 
-Mount the satellite's data folder read-only at `/import` (the main
-`docker-compose.yml` does). The node is created if it does not exist, and its
-setup lines are printed. Nothing is transcribed or pushed again; events the
-aggregator already has (for example from the uplink) are skipped, so it can
-run again; `--dry-run` shows what it would do.
+Montera satellitens datamapp skrivskyddat på `/import` (huvudrepots
+`docker-compose.yml` gör det). Noden skapas om den inte finns, och dess
+inställningsrader skrivs ut. Inget transkriberas eller pushas igen;
+händelser aggregatorn redan har (t.ex. från uplinken) hoppas över, så det
+kan köras igen; `--dry-run` visar vad det skulle göra. Mer i
+[Drift och felsökning](../docs/drift.md#importera-en-äldre-installations-historik).
 
-## Transcribing the archive again
+## Transkribera arkivet igen
 
 ```bash
 docker compose exec aggregator python3 -m aggregator.retranscribe
 ```
 
-shows how many recordings there are and what it would cost; `--yes` does
-it, oldest first, with the aggregator's engine and each node's place names
+visar hur många inspelningar det finns och vad det skulle kosta; `--yes`
+gör det, äldst först, med aggregatorns motor och varje nods ortnamn
 (`--limit 5`, `--since 2026-11-20`, `--node "Kalle"`, `--engine local`).
-ElevenLabs is about 2–3 öre per message; local is free. It prints a line per
-message. Then rebuild the map: **Admin → Karta → Bygg om kartan**.
+ElevenLabs kostar ungefär 2–3 öre per meddelande; lokalt är gratis. Den
+skriver en rad per meddelande. Bygg sedan om kartan: **Admin → Karta →
+Bygg om kartan**.
 
-## Operations
+## Drift
 
 ```bash
-docker compose logs -f aggregator                      # logs
-docker compose pull && docker compose up -d            # update
+docker compose logs -f aggregator                      # loggar
+docker compose pull && docker compose up -d            # uppdatera
 docker compose exec aggregator python3 -m aggregator.nodes list
 ```
 
-Data (database, audio, downloaded Whisper models) lives in the
-`aggregator-data` folder next to `docker-compose.yml`. To back it up, stop
-the container and copy the folder.
+Data (databas, ljud, nedladdade Whisper-modeller) ligger i mappen
+`aggregator-data` bredvid `docker-compose.yml`. Säkerhetskopiera genom att
+stoppa containern och kopiera mappen.
 
-### Upgrading from v0.2.3 or older
+### Uppgradera från v0.2.3 eller äldre
 
-Up to v0.2.3 the compose file also started nginx (and optionally
-`cloudflared`), and kept the data in a Docker volume. To move to the
-single-container setup:
+Till och med v0.2.3 startade compose-filen också nginx (och eventuellt
+`cloudflared`), och data låg i en Docker-volym. Så här går du över till
+uppsättningen med en container:
 
-1. In the folder you run the aggregator from, replace `docker-compose.yml`
-   with the new one (keep your `.env`):
+1. I mappen du kör aggregatorn från, byt `docker-compose.yml` mot den nya
+   (behåll `.env`):
    `curl -fsSLo docker-compose.yml https://raw.githubusercontent.com/tubalainen/rds-guard/master/aggregator/docker-compose.yml`.
-   If that folder is a clone of the repository, `git pull` does the same.
-   In `.env`, `NGINX_BIND` / `NGINX_PORT` are no longer used.
-2. Stop the aggregator and remove the nginx and `cloudflared` containers:
-   `docker compose down --remove-orphans`. The data volume is kept.
-3. Copy the data from the volume into the folder. The volume is normally
-   called `aggregator_aggregator-data`; check with `docker volume ls`:
+   Är mappen en klon av repot gör `git pull` samma sak. I `.env` används
+   inte längre `NGINX_BIND` / `NGINX_PORT`.
+2. Stoppa aggregatorn och ta bort nginx- och `cloudflared`-containrarna:
+   `docker compose down --remove-orphans`. Datavolymen behålls.
+3. Kopiera data från volymen till mappen. Volymen heter normalt
+   `aggregator_aggregator-data`; kontrollera med `docker volume ls`:
 
-```bash
-mkdir -p aggregator-data
-docker run --rm -v aggregator_aggregator-data:/from -v "$PWD/aggregator-data":/to alpine cp -a /from/. /to/
-```
+   ```bash
+   mkdir -p aggregator-data
+   docker run --rm -v aggregator_aggregator-data:/from -v "$PWD/aggregator-data":/to alpine cp -a /from/. /to/
+   ```
 
-4. Start again: `docker compose pull && docker compose up -d`. Nodes, tokens
-   and events are kept.
-5. Point your reverse proxy or tunnel at port `8081` of the aggregator
-   instead of nginx (see [Publishing the ingest API](#publishing-the-ingest-api)).
-   A tunnel that pointed at `nginx:8080` now needs its own `cloudflared`
-   (Option B) and the service URL `aggregator:8081`.
-6. When everything works, remove the old volume:
+4. Starta igen: `docker compose pull && docker compose up -d`. Noder,
+   tokens och händelser behålls.
+5. Peka din reverse proxy eller tunnel mot aggregatorns port `8081` i
+   stället för nginx (se [Publicera ingest-API:t](#publicera-ingest-apit)).
+   En tunnel som pekade på `nginx:8080` behöver nu en egen `cloudflared`
+   (alternativ B) och service-URL:en `aggregator:8081`.
+6. När allt fungerar, ta bort den gamla volymen:
    `docker volume rm aggregator_aggregator-data`
