@@ -1,7 +1,7 @@
 # Plan: billigare channelizer (polyfas-FIR)
 
-Status 2026-12-02: godkänd och byggd (gren claude-/channelizer-cpu-plan),
-inte släppt. Frågorna 2–4 enligt förslagen: mätverktyget är med i imagen,
+Status 2026-12-02: godkänd, byggd (PR 137) och släppt som v1.1.5,
+tillsammans med felmeddelandet från PR 136. Frågorna 2–4 enligt förslagen: mätverktyget är med i imagen,
 steg 3 är med, egen PR. Mätt i satellitcontainern på docker01 (i5-7500T),
 en station: 2,394 MS/s från 54,9 till 7,3 % av en kärna, 3 MS/s från 75,1
 till 12,8 %. Avvikelse: de första utsamplen (filtret fyllt med nollor, upp
