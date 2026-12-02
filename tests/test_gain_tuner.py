@@ -366,6 +366,38 @@ def test_a_failed_calibration_waits_hours(setup):
     assert tuner.due(p) == "first start"
 
 
+def test_a_capture_that_times_out_says_so_on_the_node_card(setup, monkeypatch):
+    """Issue #135: rtl_sdr started but the dongle sent nothing, the capture
+    timed out, and the card showed "misslyckades: Command ['rtl_sdr', '-f',
+    ..." cut at 64 characters."""
+    import subprocess
+    import sdr
+    tuner, p, st, clock, runs = setup
+    monkeypatch.setattr(sdr.time, "sleep", lambda s: None)
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append(cmd)
+        raise subprocess.TimeoutExpired(cmd, kw["timeout"], output=b"\x7f" * 100)
+
+    def broken(rec, want_gain=True, want_ppm=True):
+        return sdr.capture(sdr.RtlSdr(0), 102_250_000, 8.7, 0, 1.0, run=run)
+    tuner._calibrate = broken
+    assert tuner.step(p) == "calibrated"            # tried, failed
+    assert len(calls) == 2                          # tried once more
+    text = tuner.describe(p)["calibration"]
+    assert text == "misslyckades: rtl_sdr fick ingen data på 31 s (USB, ström?)"
+    assert "Command" not in text and len(text) <= 64
+
+
+def test_other_timeouts_name_the_tool_only():
+    import subprocess
+    e = subprocess.TimeoutExpired(["redsea", "-r", "171k", "-E"], 36.0)
+    assert gt.failure_text(e) == "redsea svarade inte på 36 s"
+    assert gt.failure_text(RuntimeError("x")) == "x"
+    assert gt.failure_text(ValueError()) == "ValueError"
+
+
 def test_ppm_comes_from_the_stations_that_are_heard():
     """A frequency with no station on it (only noise) must not pull the ppm:
     on docker01 one gave 18.5 next to the real -1.7, and the median of two
