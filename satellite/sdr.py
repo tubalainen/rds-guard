@@ -233,22 +233,43 @@ def for_receiver(r):
     return open(r.serial, getattr(r, "stages", None), **({"rate": rate} if rate else {}))
 
 
+class NoSamples(RuntimeError):
+    """A capture that gave (almost) no IQ. waited: the seconds it waited
+    before giving up, when the tool never finished."""
+
+    def __init__(self, tool, detail="", waited=None):
+        self.tool, self.detail, self.waited = tool, detail, waited
+        what = f"no samples in {waited:.0f} s" if waited else "no samples"
+        super().__init__(f"{tool} gave {what}" + (f": {detail}" if detail else ""))
+
+    def text_sv(self):
+        """For the node card (at most ~50 characters)."""
+        if self.waited:
+            return f"{self.tool} fick ingen data på {self.waited:.0f} s (USB, ström?)"
+        return f"{self.tool} fick ingen data från dongeln"
+
+
 def capture(radio, center_hz, gain, ppm, seconds, run=subprocess.run, retries=1):
     """IQ bytes for a while (the first quarter second dropped: settling).
     Tried once more after a second: an Airspy can be held for a moment by
     airspy_info (another receiver being looked for)."""
     bps = radio.bytes_per_sample
     samples = int((seconds + 0.25) * radio.fs)
+    timeout = seconds + 30
     for attempt in range(retries + 1):
-        proc = run(radio.capture_cmd(center_hz, gain, ppm, samples), capture_output=True,
-                   timeout=seconds + 30)
-        raw = proc.stdout
+        try:
+            proc = run(radio.capture_cmd(center_hz, gain, ppm, samples), capture_output=True,
+                       timeout=timeout)
+            raw, err, waited = proc.stdout, proc.stderr, None
+        except subprocess.TimeoutExpired as e:
+            # The tool started but the dongle sent (almost) nothing: rtl_sdr
+            # waits for samples that never come
+            raw, err, waited = e.stdout or b"", e.stderr or b"", timeout
         if len(raw) >= radio.fs * bps // 2:   # at least half a second
             return raw[int(0.25 * radio.fs) * bps:]
         if attempt < retries:
             time.sleep(1)
-    raise RuntimeError(f"{radio.tool} gave no samples: "
-                       f"{proc.stderr.decode('utf-8', 'replace')[-200:]}")
+    raise NoSamples(radio.tool, (err or b"").decode("utf-8", "replace")[-200:], waited)
 
 
 def capture_measure(radio, center_hz, gain, ppm, seconds, offsets, popen=subprocess.Popen,
@@ -301,7 +322,7 @@ def _capture_measure(radio, center_hz, gain, ppm, seconds, offsets, popen):
             pass
         proc.wait()
     if counted < radio.fs * min(seconds, 1.0) / 2:
-        raise RuntimeError(f"{radio.tool} gave no samples (busy or gone?)")
+        raise NoSamples(radio.tool, "busy or gone?")
     level = 10 * np.log10(power / counted) if power > 0 else -120.0
     return (clipped / (counted * 2), round(float(level), 1),
             [np.concatenate(p) if p else np.zeros(0, dtype=np.float32) for p in parts])
