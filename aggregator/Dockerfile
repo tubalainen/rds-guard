@@ -7,7 +7,7 @@
 # KBLab only publishes the CTranslate2 file for the default style, so the
 # strict (most verbatim) one is converted here.  Runs on the build host's
 # architecture (the output is portable); torch never reaches the runtime image.
-FROM --platform=$BUILDPLATFORM python:3.12-slim-bookworm AS model
+FROM --platform=$BUILDPLATFORM python:3.15-slim-bookworm AS model
 RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \
         torch \
     && pip install --no-cache-dir "transformers>=4.40,<5" "ctranslate2>=4.5,<5" huggingface_hub
@@ -18,7 +18,7 @@ RUN python3 /tmp/convert_kb_whisper.py KBLab/kb-whisper-small \
         "$KB_WHISPER_REVISION" /opt/models/kb-whisper-small-strict int8 \
     && rm -rf /root/.cache
 
-FROM python:3.12-slim-bookworm
+FROM python:3.15-slim-bookworm
 
 # Upgrade first so the image picks up Debian security fixes that are newer
 # than the base image snapshot.
