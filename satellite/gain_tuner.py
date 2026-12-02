@@ -547,7 +547,7 @@ class Tuner:
         except Exception as e:
             log.exception("[%s] calibration failed; keeping the earlier settings and "
                           "trying again in %d hours", r.id, RETRY_AFTER_FAIL_SEC // 3600)
-            self._failed[r.id] = (self._now(), str(e) or type(e).__name__)
+            self._failed[r.id] = (self._now(), failure_text(e))
         finally:
             with self._lock:
                 self._requests.pop(r.id, None)
@@ -563,6 +563,17 @@ class Tuner:
         fixed_ppm = r.ppm if r.ppm != "auto" else None
         return calibrate(r, radio.index, gains, want_gain=want_gain, want_ppm=want_ppm,
                          gain=fixed_gain, ppm=fixed_ppm, radio=radio)
+
+
+def failure_text(e):
+    """Why a calibration failed, for the node card (cut at 64 characters
+    there): not the whole command line a timeout's message starts with."""
+    if isinstance(e, sdr.NoSamples):
+        return e.text_sv()
+    if isinstance(e, subprocess.TimeoutExpired):
+        cmd = e.cmd[0] if isinstance(e.cmd, (list, tuple)) and e.cmd else str(e.cmd)
+        return f"{cmd} svarade inte på {e.timeout:.0f} s"
+    return str(e) or type(e).__name__
 
 
 def _stages(r):
