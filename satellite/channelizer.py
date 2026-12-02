@@ -7,6 +7,8 @@ mono PCM to one os.pipe() per station.
 DSP chain per station (numpy only, no scipy):
   U8 IQ → complex64 → frequency shift → LPF (127-tap Blackman sinc)
         → decimate 14 → FM discriminator → s16le → os.pipe()
+The low-pass and the decimation are one step: the filter is computed only
+for every 14th sample, the ones that are kept (polyphase-style).
 
 Key parameters:
   RTL sample rate: 2 394 000 S/s  (= 171 000 × 14, exact integer ratio)
@@ -120,17 +122,13 @@ class _StationDSP:
         # was +, which picked the mirror frequency centre - delta_f.)
         self._phase = 0.0
         self._phase_inc = -2.0 * np.pi * delta_f / fs
+        # exp(j * phase_inc * k) for one block length, computed once: each
+        # block only turns it by the phase reached so far
+        self._table_n = 0
+        self._table = None
 
-        # FIR filter: precompute FFT of zero-padded impulse response
-        lpf = _make_lpf(_LPF_CUTOFF, fs)
-        # FFT size: next power of 2 >= (_BLOCK + _NTAPS - 1)
-        fft_size = 1
-        while fft_size < _BLOCK + _NTAPS - 1:
-            fft_size <<= 1
-        self._fft_size = fft_size
-        h_pad = np.zeros(fft_size, dtype=np.complex64)
-        h_pad[:_NTAPS] = lpf
-        self._H = np.fft.fft(h_pad)   # frequency-domain filter response
+        # FIR low-pass, reversed: output k is a window of the input times it
+        self._h_rev = _make_lpf(_LPF_CUTOFF, fs)[::-1].copy()
 
         # Overlap buffer (last _NTAPS-1 samples of the previous input block)
         self._overlap = np.zeros(_NTAPS - 1, dtype=np.complex64)
@@ -164,28 +162,27 @@ class _StationDSP:
         """One IQ block -> the station's FM multiplex at 171 kHz (radians
         per sample), or None for an empty block."""
         n = len(z)
+        if n == 0:
+            return None
 
-        # 1. Frequency shift to baseband
-        angles = self._phase + self._phase_inc * np.arange(n, dtype=np.float64)
-        phasors = np.exp(1j * angles).astype(np.complex64)
-        zb = z * phasors
+        # 1. Frequency shift to baseband: the table for this block length,
+        #    turned by the phase so far (kept in float64, so it never drifts)
+        if n != self._table_n:
+            self._table = np.exp(1j * self._phase_inc
+                                 * np.arange(n, dtype=np.float64)).astype(np.complex64)
+            self._table_n = n
+        zb = z * (self._table * np.complex64(np.exp(1j * self._phase)))
         self._phase = (self._phase + self._phase_inc * n) % (2.0 * np.pi)
 
-        # 2. Overlap-save FFT-based FIR LPF
-        #    Extend with previous overlap, zero-pad to fft_size, multiply spectra
+        # 2+3. FIR low-pass, computed only for the samples the decimation
+        #    keeps (every 14th for the RTL-SDR): output k is block sample
+        #    k * decim filtered with the _NTAPS-1 samples before it. (Before,
+        #    every sample was filtered by FFT and 13 of 14 dropped: most of
+        #    the satellite's CPU, too much for a Raspberry Pi 4, issue #135.)
         extended = np.concatenate([self._overlap, zb])
-        x_pad = np.zeros(self._fft_size, dtype=np.complex64)
-        x_pad[:len(extended)] = extended
-        Y = np.fft.fft(x_pad) * self._H
-        y = np.fft.ifft(Y).astype(np.complex64)
-        #    Valid output for the current block starts at offset _NTAPS-1
-        filtered = y[_NTAPS - 1 : _NTAPS - 1 + n]
-        self._overlap = zb[-(_NTAPS - 1):]
-
-        # 3. Decimate (by 14 for the RTL-SDR)
-        decimated = filtered[::self._decim]
-        if len(decimated) == 0:
-            return None
+        self._overlap = extended[-(_NTAPS - 1):]
+        windows = np.lib.stride_tricks.sliding_window_view(extended, _NTAPS)[::self._decim]
+        decimated = (windows @ self._h_rev).astype(np.complex64)
 
         # 4. FM discriminator: instantaneous phase difference
         #    angle(z[n] * conj(z[n-1]))
@@ -314,15 +311,24 @@ def to_pcm(discriminated):
 
 
 def iq_from_u8(raw):
-    """rtl_sdr's unsigned 8-bit IQ bytes -> normalised complex64."""
-    iq = (np.frombuffer(raw, dtype=np.uint8).astype(np.float32) - 127.5) / 127.5
-    return (iq[0::2] + 1j * iq[1::2]).astype(np.complex64)
+    """rtl_sdr's unsigned 8-bit IQ bytes -> normalised complex64 (one
+    lookup per I/Q pair, no complex128 on the way)."""
+    global _U8_TABLE
+    if _U8_TABLE is None:
+        v = (np.arange(256, dtype=np.float32) - np.float32(127.5)) / np.float32(127.5)
+        k = np.arange(65536)
+        # little-endian: the low byte is I, the high byte Q
+        _U8_TABLE = (v[k & 0xFF] + 1j * v[k >> 8]).astype(np.complex64)
+    return _U8_TABLE[np.frombuffer(raw[:len(raw) // 2 * 2], dtype="<u2")]
+
+
+_U8_TABLE = None
 
 
 def iq_from_s16(raw):
     """airspy_rx's signed 16-bit IQ bytes (-t 2) -> normalised complex64."""
-    a = np.frombuffer(raw[:len(raw) // 4 * 4], dtype="<i2").astype(np.float32) / 32768.0
-    return (a[0::2] + 1j * a[1::2]).astype(np.complex64)
+    a = np.frombuffer(raw[:len(raw) // 4 * 4], dtype="<i2").astype(np.float32) / np.float32(32768.0)
+    return a.view(np.complex64)     # I, Q pairs of float32 are complex64
 
 
 _FORMATS = {"u8": (2, iq_from_u8), "s16": (4, iq_from_s16)}

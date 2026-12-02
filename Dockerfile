@@ -73,6 +73,8 @@ COPY satellite/*.py /app/
 # The I/Q and ppm check (python3 iq_side.py 103.5M --serial …), next to
 # dongles.py and sdr.py, which it uses
 COPY tools/iq_side.py /app/iq_side.py
+# The channelizer's CPU cost on this computer (python3 bench_channelizer.py)
+COPY tools/bench_channelizer.py /app/bench_channelizer.py
 COPY entrypoint.sh /app/entrypoint.sh
 RUN chmod +x /app/entrypoint.sh
 
