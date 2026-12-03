@@ -81,6 +81,25 @@ def _now_z():
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
+MAX_RT_ITEMS = 50              # the protocol's limits for an event snapshot
+MAX_RT_LEN = 128
+MAX_DURATION_SEC = 86400
+
+
+def _text(value, max_len):
+    """A string field cut to the protocol's length; None when empty."""
+    if value is None:
+        return None
+    value = str(value).strip()
+    return value[:max_len] or None
+
+
+def _duration(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return max(0, min(MAX_DURATION_SEC, int(value)))
+
+
 def build_event_payload(row, rev):
     """Build the wire snapshot of an event row.  No transcription fields."""
     try:
@@ -95,19 +114,22 @@ def build_event_payload(row, rev):
         radiotext = []
     station = data.get("station") if isinstance(data.get("station"), dict) else {}
 
+    # Within the protocol's limits (docs/uplink-protocol.md): an aggregator
+    # refuses a snapshot over them for good (422), and the event's end
+    # would never arrive
     return {
         "rev": rev,
         "type": row.get("type"),
         "state": row.get("state"),
-        "pi": row.get("pi"),
-        "station_ps": row.get("station_ps"),
-        "long_ps": station.get("long_ps"),
-        "frequency": row.get("frequency"),
-        "prog_type": data.get("prog_type") or None,
-        "radiotext": [str(rt) for rt in radiotext],
+        "pi": _text(row.get("pi"), 16),
+        "station_ps": _text(row.get("station_ps"), 64),
+        "long_ps": _text(station.get("long_ps"), 64),
+        "frequency": _text(row.get("frequency"), 16),
+        "prog_type": _text(data.get("prog_type"), 64),
+        "radiotext": [str(rt)[:MAX_RT_LEN] for rt in radiotext][-MAX_RT_ITEMS:],
         "started_at": utc_z(row.get("started_at")),
         "ended_at": utc_z(row.get("ended_at")),
-        "duration_sec": row.get("duration_sec"),
+        "duration_sec": _duration(row.get("duration_sec")),
         "receiver": "0",       # one receiver per satellite until v1.0
         "sent_at": _now_z(),
     }

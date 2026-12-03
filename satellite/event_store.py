@@ -11,6 +11,7 @@ untouched for the aggregator's import; what it still owed the aggregator is
 moved here once (migrate_from).
 """
 
+import calendar
 import json
 import logging
 import shutil
@@ -231,18 +232,42 @@ def query_events(limit=50):
     return [dict(r) for r in rows], total
 
 
+ALIVE_KEY = "alive_at"
+
+
+def mark_alive(epoch=None):
+    """Note that the satellite is running (housekeeping, every 10 s): an
+    event a crash leaves open ends then, not when the satellite is back."""
+    set_setting(ALIVE_KEY, _ts(epoch))
+
+
+def _seconds(start, end):
+    try:
+        fmt = "%Y-%m-%dT%H:%M:%S"
+        return max(0, calendar.timegm(time.strptime(end[:19], fmt))
+                   - calendar.timegm(time.strptime(start[:19], fmt)))
+    except (TypeError, ValueError):
+        return None
+
+
 def close_stale_events():
-    """End events left open by a previous run (restarted mid-broadcast)."""
+    """End events left open by a previous run (restarted mid-broadcast).
+    They end when that run was last known to be alive (mark_alive), or now
+    if that is unknown or before their start."""
     now = _ts()
+    alive = get_setting(ALIVE_KEY)
     with _lock:
         conn = _conn()
         stale = conn.execute(
-            "SELECT id, event_uid FROM events "
+            "SELECT id, event_uid, started_at FROM events "
             "WHERE state IN ('start', 'update', 'active') AND ended_at IS NULL").fetchall()
-        conn.execute(
-            "UPDATE events SET state = 'end', ended_at = ? "
-            "WHERE state IN ('start', 'update', 'active') AND ended_at IS NULL", (now,))
         for row in stale:
+            started = row["started_at"]
+            ended = alive if alive and (not started or alive[:19] >= started[:19]) else now
+            conn.execute(
+                "UPDATE events SET state = 'end', ended_at = ?, duration_sec = ? "
+                "WHERE id = ?",
+                (ended, _seconds(started, ended) if started else None, row["id"]))
             _queue(conn, OUTBOX_EVENT, row["id"], row["event_uid"])
         conn.commit()
     if stale:

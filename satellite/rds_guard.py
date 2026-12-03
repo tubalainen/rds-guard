@@ -11,6 +11,7 @@ No web UI, no MQTT: the aggregator shows this satellite's state from its
 heartbeat. A health file (satellite_health.py) is Docker's health check.
 """
 
+import calendar
 import json
 import logging
 import signal
@@ -35,6 +36,7 @@ RADIOTEXT_STALE_SEC = 60    # no RDS this long: the status report drops the Radi
 STATION_KEY = "station"     # TA/RT/PTY state is per station, not per PI
 TA_CONFIRM_GROUPS = 3       # TA changes when this many groups in a row agree
 PTY_CONFIRM_GROUPS = 3      # so does the programme type (Alarm: a VMA push)
+MAX_RADIOTEXT = 50           # RadioTexts per event (the uplink protocol's limit)
 
 
 def now_iso():
@@ -336,8 +338,16 @@ class RulesEngine:
         if self._recorder and kind in self._record_types:
             self._recorder.start(event_id)
 
-    def _stop_recording(self):
-        return bool(self._recorder and self._recorder.stop())
+    def _stop_recording(self, event_id, keep=True):
+        """Stop this event's part of the station's recording: saved, or
+        discarded (an event too short to be real). The station's other
+        event (TA and PTY Alarm can overlap) keeps recording."""
+        if not self._recorder:
+            return False
+        if keep:
+            return bool(self._recorder.stop(event_id))
+        self._recorder.discard(event_id)
+        return False
 
     def on_ta_change(self, pi, ta, data):
         ts = msg_ts(data)
@@ -360,9 +370,9 @@ class RulesEngine:
             ann, self._active = self._active, None
             if not ann:
                 return
-            self._stop_recording()
             duration = self._duration(ann["since"], ts)
             groups = f"TA on in {ann['ta_on']} of {ann['ta_on'] + ann['ta_off']} groups"
+            self._stop_recording(ann["event_id"], keep=duration >= MIN_EVENT_SEC)
             if duration < MIN_EVENT_SEC:
                 event_store.delete_event(ann["event_id"])
                 log.info("Discarded short traffic event #%d on %s %s (%ds, %s)",
@@ -380,8 +390,17 @@ class RulesEngine:
             ann = self._active
             if not ann:
                 return
-            if not ann["radiotext"] or ann["radiotext"][-1] != rt:
-                ann["radiotext"].append(rt)
+            if rt in ann["radiotext"]:
+                return          # a text sent again (stations alternate two)
+            ann["radiotext"].append(rt)
+            if len(ann["radiotext"]) > MAX_RADIOTEXT:
+                # The protocol takes at most MAX_RADIOTEXT: keep the latest
+                del ann["radiotext"][:-MAX_RADIOTEXT]
+                if not ann.get("rt_capped"):
+                    ann["rt_capped"] = True
+                    log.warning("Traffic event #%d on %s: more than %d RadioTexts, "
+                                "keeping the latest", ann["event_id"], self.frequency,
+                                MAX_RADIOTEXT)
             event_store.update_event_radiotext(ann["event_id"], list(ann["radiotext"]))
             log.info("EVENT traffic update on %s %s: %s", pi, self.frequency, rt[:80])
 
@@ -405,8 +424,8 @@ class RulesEngine:
             em, self._active_emergency = self._active_emergency, None
         if not em:
             return
-        self._stop_recording()
         duration = self._duration(em["since"], ts)
+        self._stop_recording(em["event_id"], keep=duration >= MIN_EVENT_SEC)
         if duration < MIN_EVENT_SEC:
             event_store.delete_event(em["event_id"])
             log.info("Discarded short emergency event #%d on %s %s (%ds)",
@@ -461,8 +480,8 @@ class RulesEngine:
     def _duration(start, end):
         try:
             fmt = "%Y-%m-%dT%H:%M:%S"
-            return max(0, int(time.mktime(time.strptime(end[:19], fmt))
-                              - time.mktime(time.strptime(start[:19], fmt))))
+            return max(0, int(calendar.timegm(time.strptime(end[:19], fmt))
+                              - calendar.timegm(time.strptime(start[:19], fmt))))
         except Exception:
             return 0
 
@@ -597,6 +616,10 @@ def _housekeeping(sat, stop_event):
             satellite_health.write(config.HEALTH_FILE, snap)
         except Exception:
             log.debug("Could not write the health file", exc_info=True)
+        try:
+            event_store.mark_alive()
+        except Exception:
+            log.debug("Could not note the time alive", exc_info=True)
         for st in sat.stations():
             try:
                 age = st.stats.snapshot().get("last_group_age_sec")

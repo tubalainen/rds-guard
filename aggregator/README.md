@@ -297,7 +297,10 @@ pågår, på aggregatorns klocka (varje nods klockavvikelse räknas in).
   den noden hörde.
 - **Inga sändningar som hänger kvar:** den slutar när alla mottagningar
   slutat, eller `BROADCAST_END_GRACE_SEC` (120 s) efter att en gjorde det,
-  om en annan nod tystnat.
+  om en annan nod tystnat. Har ingen mottagning slutat och alla dess noder
+  varit tysta i `BROADCAST_NODE_SILENT_SEC` (600 s), till exempel för att
+  satelliten dog mitt i sändningen, slutar den när noden senast hördes av.
+  Skickar noden sitt slut senare gäller det i stället.
 - Tas en nod bort behålls de sändningar som andra noder också hörde.
 
 ## Inställningar
@@ -349,6 +352,7 @@ för `WEB_UI_PORT`/`WEB_UI_BIND`, `AGGREGATOR_WEB_UI_URL` för `WEB_UI_URL`,
 | `MATCH_WINDOW_SEC` | `30` | Mottagningar som startar så nära varandra är en sändning (se [ovan](#en-sändning-flera-satelliter)) |
 | `BEST_AUDIO_WAIT_SEC` | `10` | Vänta så länge på fler inspelningar av en sändning innan den längsta transkriberas |
 | `BROADCAST_END_GRACE_SEC` | `120` | En sändning slutar så länge efter att en av dess mottagningar slutat |
+| `BROADCAST_NODE_SILENT_SEC` | `600` | En sändning som bara hålls öppen av noder som tystnat slutar när ingen av dem hörts av på så här länge |
 
 Den svenska KB-Whisper-modellen följer med i imagen, så lokal
 transkription kräver ingen nedladdning. En modell du anger med
