@@ -242,6 +242,38 @@ def s_alarm():
           json.dumps([brief(e) for e in evs], ensure_ascii=False))
 
 
+def s_alarm_with_ta():
+    """A VMA during a traffic announcement on 103.5, and a traffic
+    announcement during a VMA on 102.8: each event keeps its own recording."""
+    t0 = utc_now()
+    set_station("103.5", ta=True)
+    wait(15, "(traffic announcement)")
+    set_station("103.5", pty="Alarm")
+    wait(20, "(VMA starts inside it)")
+    set_station("103.5", ta=False)
+    wait(20, "(VMA goes on after it)")
+    set_station("103.5", pty="Phone-in")
+    set_station("102.8", pty="Alarm")
+    wait(15, "(VMA)")
+    set_station("102.8", ta=True)
+    wait(20, "(traffic announcement inside it)")
+    set_station("102.8", ta=False)
+    wait(15)
+    set_station("102.8", pty="Phone-in")
+    settle(30)
+    evs = events_since(t0)
+    for freq, vma_sec in (("103.5M", 40), ("102.8M", 50)):
+        here = {e.get("type"): e for e in evs if e.get("frequency") == freq}
+        check(f"{freq}: a traffic and an emergency event", sorted(here) ==
+              ["emergency", "traffic"], json.dumps([brief(e) for e in evs], ensure_ascii=False))
+        for kind, e in here.items():
+            check(f"{freq}: {kind} ended with its recording",
+                  e.get("state") == "end" and e.get("audio_url"), json.dumps(brief(e)))
+        em = here.get("emergency") or {}
+        d = em.get("duration_sec") or 0
+        check(f"{freq}: the VMA lasts about {vma_sec} s", vma_sec - 6 <= d <= vma_sec + 6, f"{d}s")
+
+
 def s_aggregator_down():
     """The aggregator is down during an announcement, then back."""
     t0 = utc_now()
@@ -322,7 +354,7 @@ def s_speech():
 
 
 SCENARIOS = {"full": s_full, "blip": s_blip, "pi": s_pi_switch, "both": s_both,
-             "alarm": s_alarm, "alarm_blip": s_alarm_blip, "silent": s_silent, "aggregator": s_aggregator_down,
+             "alarm": s_alarm, "alarm_blip": s_alarm_blip, "alarm_ta": s_alarm_with_ta, "silent": s_silent, "aggregator": s_aggregator_down,
              "restart": s_satellite_restart, "long": s_long, "speech": s_speech}
 
 

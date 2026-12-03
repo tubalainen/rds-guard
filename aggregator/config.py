@@ -79,6 +79,9 @@ BEST_AUDIO_WAIT_SEC = max(0, _int(os.environ.get("BEST_AUDIO_WAIT_SEC"), 10))
 # A broadcast ends this long after one of its receptions ended, even if
 # another node went silent before reporting its end
 BROADCAST_END_GRACE_SEC = max(10, _int(os.environ.get("BROADCAST_END_GRACE_SEC"), 120))
+# A broadcast still open only because its nodes went silent (died mid-
+# broadcast) ends once none of them has been heard from for this long
+BROADCAST_NODE_SILENT_SEC = max(60, _int(os.environ.get("BROADCAST_NODE_SILENT_SEC"), 600))
 
 # --- Joining (protocol 2) ---
 # The same secret on a satellite (JOIN_KEY) approves its join at once, e.g.

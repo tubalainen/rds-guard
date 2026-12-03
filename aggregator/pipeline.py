@@ -439,7 +439,19 @@ class Pipeline(Hooks):
                      row["event_uid"])
             if row["type"] == "traffic":
                 self._publish_ta(row, False)
+        for row, silent in store.close_silent_broadcasts(
+                config.BROADCAST_NODE_SILENT_SEC, now):
+            log.warning("Broadcast %s ended: %s not heard from for %d s (ended %s)",
+                        row["event_uid"], ", ".join(silent),
+                        config.BROADCAST_NODE_SILENT_SEC, row.get("ended_at"))
+            if row["type"] == "traffic":
+                self._publish_ta(row, False)
         self._sweep_alerts(now)
+        if self._mqtt is not None and getattr(self._mqtt, "connected", True):
+            try:
+                notifier.retry_failed(self.notify_publish, now)
+            except Exception:
+                log.exception("Could not retry failed pushes")
         self._sweep_nodes(now)
         if now - self._last_purge >= 3600:
             self._last_purge = now

@@ -45,6 +45,10 @@ kan göras om till en regel med ett klick (*Bevaka*).
   klar (eller har tagit för lång tid), så nyckelord matchar även det som
   sades.
 - VMA pushas så fort sändningen börjar.
+- En push som inte gick fram (brokern inte ansluten just då) skickas igen
+  när brokern är tillbaka, en gång per regel: ett VMA så länge det pågår och
+  30 minuter efter, ett trafikmeddelande inom `ALERT_MAX_DELAY_MIN`. Är det
+  för sent står den som *För sent – inte skickad* i loggen.
 - En ny installation börjar med två regler: **VMA** (`rds/notify/vma`,
   kritisk) och **Trafik** (`rds/notify/trafik`, alla trafikmeddelanden).
 - Reglerna sparas i aggregatorns databas (`aggregator-data/aggregator.db`);

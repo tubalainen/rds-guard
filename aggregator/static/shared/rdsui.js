@@ -750,7 +750,7 @@ const RDSUI = (() => {
                 ${r.transcribed ? ' · <span class="pill">transkriberad</span>' : ''}</div>
                 ${Player.html(r.audio_url, r.duration_sec, false)}</div>`).join('')}</section>` : '';
         const pushRows = notify.filter((x) => x.status !== 'no_match');
-        const pushLabel = { sent: 'skickad', failed: 'misslyckades', mqtt_off: 'MQTT av' };
+        const pushLabel = { sent: 'skickad', failed: 'misslyckades', mqtt_off: 'MQTT av', expired: 'för sent, inte skickad' };
         root.innerHTML = `
             <a href="#/arkiv/${start ? dayKey(start) : ''}" class="small">← ${esc(start ? fmtDay(start) : 'Arkivet')}</a>
             <div class="detail-head">
@@ -867,7 +867,7 @@ const RDSUI = (() => {
 
         const m = data.mqtt;
         const brokerState = !m.enabled ? ['', 'Av'] : (m.connected ? ['ok', 'Ansluten'] : ['bad', 'Inte ansluten']);
-        const statusText = { sent: ['ok', 'Skickad'], failed: ['bad', 'Misslyckades'], mqtt_off: ['', 'MQTT av – inte skickad'] };
+        const statusText = { sent: ['ok', 'Skickad'], failed: ['bad', 'Misslyckades'], mqtt_off: ['', 'MQTT av – inte skickad'], expired: ['bad', 'För sent – inte skickad'] };
 
         root.innerHTML = `
             <div class="page-head"><div class="grow"><h1>Pushnotiser via MQTT</h1>

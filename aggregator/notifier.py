@@ -8,6 +8,7 @@ broadcast arrives. Messages go to <MQTT_TOPIC_PREFIX>/notify/<rule topic>.
 
 import logging
 import threading
+import time
 
 from . import notify_rules
 from . import trafikverket
@@ -60,6 +61,52 @@ def dispatch(row, publish):
         log.info("Push '%s' for %s from %s: %s", rule["name"],
                  row.get("station_name") or row.get("pi"), row.get("node_name"),
                  status)
+    return statuses
+
+
+# A failed VMA push is tried again while the VMA goes on and this long after
+VMA_RETRY_MIN = 30
+
+
+def _worth_retrying(row, now):
+    """Still worth a push: an emergency while it goes on and VMA_RETRY_MIN
+    after, a traffic announcement within ALERT_MAX_DELAY_MIN of its end."""
+    if row["state"] in store.ACTIVE_STATES:
+        return True
+    ended = store._epoch(row.get("ended_at")) or store._epoch(row.get("end_received_at"))
+    if ended is None:
+        return True
+    window = VMA_RETRY_MIN if row["type"] == "emergency" else config.ALERT_MAX_DELAY_MIN
+    return now - ended <= window * 60
+
+
+def retry_failed(publish, now=None):
+    """Send again each push that failed (MQTT down at that moment), once
+    per event and rule, or give it up when it is too late. A VMA is pushed
+    only once, when it starts, so without this a broker reconnecting just
+    then means no push at all. Returns the statuses of the pushes tried."""
+    now = time.time() if now is None else now
+    statuses = []
+    for uid, rule_id in store.failed_pushes():
+        row = store.get_event(uid)
+        rule = store.get_rule(rule_id)
+        if row is None or rule is None or not _worth_retrying(row, now):
+            store.log_notification(uid, store.NOTIFY_EXPIRED,
+                                   rule=rule or {"id": rule_id})
+            log.warning("Push for %s (rule %s) not sent: too late or gone", uid,
+                        rule["name"] if rule else rule_id)
+            continue
+        audio = f"/api/v1/audio/{uid}.ogg" if row.get("audio_path") else None
+        payload = notify_rules.build_payload(row, rule, uid, config.WEB_UI_URL, audio)
+        topic = f"notify/{rule['topic']}"
+        status = _status(publish(topic, payload))
+        store.log_notification(uid, status, rule=rule, topic=topic,
+                               title=payload["title"])
+        statuses.append(status)
+        log.info("Push '%s' for %s from %s tried again: %s", rule["name"],
+                 row.get("station_name") or row.get("pi"), row.get("node_name"), status)
+        if status != store.NOTIFY_SENT:
+            break       # the broker is gone again: the next sweep goes on
     return statuses
 
 

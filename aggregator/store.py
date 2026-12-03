@@ -1276,6 +1276,50 @@ def close_lingering_broadcasts(end_grace_sec):
     return [get_event_by_id(i) for i in ended]
 
 
+def close_silent_broadcasts(silent_sec, now=None):
+    """End broadcasts that are open only because of nodes gone silent: every
+    reception not yet ended comes from a node not heard from for silent_sec
+    (it died mid-broadcast). Without this such a broadcast stays open for
+    ever: no alert, and the TA flag stays on.
+
+    It ends when the last of those nodes was last heard (on the nodes'
+    clock, like the other times), never before it started. An end the node
+    sends later still counts: it is the real one. Returns
+    [(broadcast, [silent node names])] for the broadcasts ended now."""
+    now = time.time() if now is None else now
+    ended = []
+    with _lock:
+        conn = _conn()
+        offsets = {}
+        for ev in conn.execute("SELECT id, started_at FROM events "
+                               "WHERE state != 'end'").fetchall():
+            recs = conn.execute(
+                "SELECT r.node_id, r.updated_at, n.name, n.last_seen_at "
+                "FROM receptions r JOIN nodes n ON n.id = r.node_id "
+                "WHERE r.event_id = ? AND r.state != 'end'", (ev["id"],)).fetchall()
+            if not recs:
+                continue
+            heard = []
+            for r in recs:
+                seen = _epoch(r["last_seen_at"]) or _epoch(r["updated_at"])
+                if seen is None or now - seen < silent_sec:
+                    break
+                heard.append(seen - _offset(conn, r["node_id"], offsets))
+            else:
+                start = _epoch(ev["started_at"])
+                end = max(heard)
+                if start is not None:
+                    end = max(end, start)
+                conn.execute("UPDATE events SET state = 'end', ended_at = ? WHERE id = ?",
+                             (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(end)),
+                              ev["id"]))
+                _recompute(conn, ev["id"], time.strftime(
+                    "%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)))
+                ended.append((ev["id"], sorted({r["name"] for r in recs})))
+        conn.commit()
+    return [(get_event_by_id(i), names) for i, names in ended]
+
+
 def _after_reception_removed(conn, event_id):
     """Fold a broadcast again after one of its receptions went. Returns
     'deleted' if none is left (the broadcast goes too), else its state."""
@@ -1534,6 +1578,7 @@ NOTIFY_SENT = "sent"
 NOTIFY_FAILED = "failed"
 NOTIFY_MQTT_OFF = "mqtt_off"
 NOTIFY_NO_MATCH = "no_match"
+NOTIFY_EXPIRED = "expired"     # a failed push not tried again: too late
 
 
 def seed_rules_once(defaults):
@@ -1611,8 +1656,24 @@ def log_notification(event_uid, status, rule=None, topic=None, title=None,
 
 
 def has_notification(event_uid):
-    return _conn().execute("SELECT 1 FROM notify_log WHERE event_uid = ? "
-                           "AND test = 0 LIMIT 1", (event_uid,)).fetchone() is not None
+    """The rules were checked for this event and nothing is left to retry
+    (a failed push is tried again by the sweeper, see failed_pushes)."""
+    return _conn().execute(
+        "SELECT 1 FROM notify_log WHERE event_uid = ? AND test = 0 "
+        "AND status IN (?, ?, ?) LIMIT 1",
+        (event_uid, NOTIFY_SENT, NOTIFY_NO_MATCH, NOTIFY_MQTT_OFF)).fetchone() is not None
+
+
+def failed_pushes():
+    """(event uid, rule id) of pushes that failed and have not been sent
+    or given up since."""
+    return [(r[0], r[1]) for r in _conn().execute(
+        "SELECT DISTINCT l.event_uid, l.rule_id FROM notify_log l "
+        "WHERE l.status = ? AND l.test = 0 AND l.event_uid IS NOT NULL "
+        "AND l.rule_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM notify_log s "
+        "WHERE s.event_uid = l.event_uid AND s.rule_id = l.rule_id "
+        "AND s.test = 0 AND s.status IN (?, ?)) ORDER BY l.event_uid",
+        (NOTIFY_FAILED, NOTIFY_SENT, NOTIFY_EXPIRED))]
 
 
 def notify_log_recent(limit=30):
